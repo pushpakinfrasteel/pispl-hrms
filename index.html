@@ -35,6 +35,9 @@ tr:last-child td{border-bottom:0}
 dialog{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:min(440px,94vw)}
 dialog::backdrop{background:rgba(0,0,0,.4)}
 .row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+dialog form{max-height:84vh;overflow:auto}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover{background:var(--bg)}
 </style>
 </head>
 <body>
@@ -80,7 +83,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 
 <dialog id="dlg">
   <form id="addForm">
-    <h1>Add employee</h1>
+    <h1 id="dlgTitle">Add employee</h1>
     <label for="code">Employee code (same as the machine User ID)</label>
     <input id="code" required>
     <label for="name">Full name</label>
@@ -95,6 +98,26 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
     <input id="mail" type="email">
     <label for="mobile">Mobile</label>
     <input id="mobile" type="tel">
+    <label for="mgr">Reports to</label>
+    <select id="mgr"></select>
+    <label for="etype">Employment type</label>
+    <select id="etype"><option value="">Select</option><option value="permanent">Permanent</option><option value="probation">Probation</option><option value="contract">Contract</option></select>
+    <label for="loc">Work location</label>
+    <input id="loc">
+    <label for="shift">Shift</label>
+    <select id="shift"><option value="">Select</option><option>09:30-18:30</option><option>10:00-19:00</option></select>
+    <label for="pmethod">Punch method</label>
+    <select id="pmethod"><option value="biometric">Biometric</option><option value="mobile">Mobile</option><option value="both">Both</option></select>
+    <label for="parea">Punch area</label>
+    <select id="parea"><option value="office">Office only</option><option value="anywhere">Anywhere</option></select>
+    <label for="addr">Address</label>
+    <input id="addr">
+    <label for="emerg">Emergency contact</label>
+    <input id="emerg">
+    <label for="status">Status</label>
+    <select id="status"><option value="active">Active</option><option value="left">Left</option></select>
+    <label for="left">Date of leaving</label>
+    <input id="left" type="date">
     <p id="addMsg" class="msg" role="status"></p>
     <div class="row">
       <button id="cancel" class="ghost" type="button">Cancel</button>
@@ -151,7 +174,7 @@ async function load(user) {
 
 async function refresh() {
   const r = await db.from('employees')
-    .select('id,emp_code,full_name,designation,status,is_test,departments(name)')
+    .select('*,departments(name)')
     .order('emp_code');
   if (r.error) { msg($('listMsg'), 'Couldn’t load employees: ' + r.error.message, true); return; }
   rows = r.data;
@@ -163,8 +186,8 @@ function draw() {
   const q = $('search').value.trim().toLowerCase();
   const f = rows.filter(x => [x.emp_code, x.full_name, x.designation, x.departments && x.departments.name]
     .join(' ').toLowerCase().includes(q));
-  $('count').textContent = f.length + ' of ' + rows.length + ' employees';
-  $('rows').innerHTML = f.length ? f.map(x => `<tr>
+  $('count').textContent = f.length + ' of ' + rows.length + ' employees' + (canEdit() ? '. Click a row to edit.' : '');
+  $('rows').innerHTML = f.length ? f.map(x => `<tr class="${canEdit() ? 'click' : ''}" data-id="${esc(x.id)}">
       <td>${esc(x.emp_code)}</td>
       <td>${esc(x.full_name)}${x.is_test ? ' <span class="tag">test</span>' : ''}</td>
       <td>${esc(x.departments ? x.departments.name : '')}</td>
@@ -174,7 +197,29 @@ function draw() {
 }
 
 $('search').addEventListener('input', draw);
-$('addBtn').onclick = () => { $('addForm').reset(); msg($('addMsg'), ''); $('dlg').showModal(); };
+
+let editId = null;
+const FIELDS = {code:'emp_code', name:'full_name', dept:'department_id', desig:'designation', joined:'date_of_joining',
+  mail:'email', mobile:'mobile', mgr:'manager_id', etype:'employment_type', loc:'work_location', shift:'shift',
+  pmethod:'punch_method', parea:'punch_area', addr:'address', emerg:'emergency_contact', status:'status', left:'date_of_leaving'};
+
+function openForm(emp) {
+  editId = emp ? emp.id : null;
+  $('addForm').reset();
+  $('dlgTitle').textContent = emp ? 'Edit employee' : 'Add employee';
+  $('mgr').innerHTML = '<option value="">None</option>' + rows.filter(x => !emp || x.id !== emp.id)
+    .map(x => `<option value="${esc(x.id)}">${esc(x.emp_code)} ${esc(x.full_name)}</option>`).join('');
+  if (emp) for (const [id, col] of Object.entries(FIELDS)) $(id).value = emp[col] ?? '';
+  $('code').readOnly = !!emp;
+  msg($('addMsg'), '');
+  $('dlg').showModal();
+}
+
+$('rows').addEventListener('click', e => {
+  const tr = e.target.closest('tr[data-id]');
+  if (tr && canEdit()) openForm(rows.find(x => x.id === tr.dataset.id));
+});
+$('addBtn').onclick = () => openForm(null);
 $('cancel').onclick = () => $('dlg').close();
 
 $('addForm').addEventListener('submit', async e => {
@@ -182,10 +227,14 @@ $('addForm').addEventListener('submit', async e => {
   const v = id => $(id).value.trim() || null;
   const rec = {
     emp_code: v('code'), full_name: v('name'), department_id: v('dept'), designation: v('desig'),
-    date_of_joining: v('joined'), email: v('mail') ? v('mail').toLowerCase() : null, mobile: v('mobile')
+    date_of_joining: v('joined'), email: v('mail') ? v('mail').toLowerCase() : null, mobile: v('mobile'),
+    manager_id: v('mgr'), employment_type: v('etype'), work_location: v('loc'), shift: v('shift'),
+    punch_method: v('pmethod'), punch_area: v('parea'), address: v('addr'), emergency_contact: v('emerg'),
+    status: v('status') || 'active', date_of_leaving: v('left')
   };
   msg($('addMsg'), 'Saving…');
-  const { error } = await db.from('employees').insert(rec);
+  const { error } = editId ? await db.from('employees').update(rec).eq('id', editId)
+                           : await db.from('employees').insert(rec);
   if (error) { msg($('addMsg'), 'Couldn’t save: ' + error.message, true); return; }
   $('dlg').close();
   refresh();
