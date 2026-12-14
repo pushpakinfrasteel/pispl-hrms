@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PISPL HRMS</title>
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--ink:#17212b;--mut:#5d6b78;--line:#d5dce2;--acc:#1f5f8b;--accink:#fff;--bad:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#10171d;--card:#18222b;--ink:#e6edf3;--mut:#93a3b1;--line:#2b3a46;--acc:#5aa9dc;--accink:#0b1218;--bad:#ff8a80;color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+h1{font-size:22px;margin:0 0 4px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:20px}
+#login{max-width:360px;margin:12vh auto 0;padding:0 16px}
+label{display:block;margin:12px 0 4px;font-weight:600}
+input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font:inherit}
+button{font:inherit;padding:9px 16px;border-radius:6px;border:1px solid var(--acc);background:var(--acc);color:var(--accink);cursor:pointer}
+button.ghost{background:transparent;color:var(--acc)}
+.full{width:100%;margin-top:16px}
+.msg{min-height:22px;margin:10px 0 0;color:var(--mut)}
+.msg.bad{color:var(--bad)}
+header{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:12px 20px;background:var(--card);border-bottom:1px solid var(--line)}
+header strong{font-size:17px;margin-right:auto}
+.tag{font-size:12px;padding:1px 8px;border:1px solid var(--line);border-radius:10px;color:var(--mut)}
+main{max-width:1000px;margin:0 auto;padding:20px 16px}
+.bar{display:flex;gap:10px;margin-bottom:6px}
+.bar input{flex:1}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:560px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:600}
+tr:last-child td{border-bottom:0}
+.empty{color:var(--mut);padding:24px 12px}
+dialog{border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);width:min(440px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.4)}
+.row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+</style>
+</head>
+<body>
+
+<section id="login">
+  <div class="card">
+    <h1>PISPL HRMS</h1>
+    <div style="color:var(--mut)">Sign in with your work email.</div>
+    <form id="loginForm">
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <button class="full" type="submit">Sign in</button>
+    </form>
+    <p id="loginMsg" class="msg" role="status"></p>
+  </div>
+</section>
+
+<section id="app" hidden>
+  <header>
+    <strong>PISPL HRMS</strong>
+    <span id="who"></span>
+    <span id="roles" class="tag"></span>
+    <button id="signOut" class="ghost" type="button">Sign out</button>
+  </header>
+  <main>
+    <h1>Employees</h1>
+    <div class="bar">
+      <input id="search" type="search" placeholder="Search by name, code, department or designation" aria-label="Search employees">
+      <button id="addBtn" type="button" hidden>Add employee</button>
+    </div>
+    <p id="count" class="msg"></p>
+    <p id="listMsg" class="msg" role="status"></p>
+    <div class="wrap">
+      <table>
+        <thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Status</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </main>
+</section>
+
+<dialog id="dlg">
+  <form id="addForm">
+    <h1>Add employee</h1>
+    <label for="code">Employee code (same as the machine User ID)</label>
+    <input id="code" required>
+    <label for="name">Full name</label>
+    <input id="name" required>
+    <label for="dept">Department</label>
+    <select id="dept"></select>
+    <label for="desig">Designation</label>
+    <input id="desig">
+    <label for="joined">Date of joining</label>
+    <input id="joined" type="date">
+    <label for="mail">Work email</label>
+    <input id="mail" type="email">
+    <label for="mobile">Mobile</label>
+    <input id="mobile" type="tel">
+    <p id="addMsg" class="msg" role="status"></p>
+    <div class="row">
+      <button id="cancel" class="ghost" type="button">Cancel</button>
+      <button type="submit">Save employee</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// The publishable key is designed to sit in a web page. Never paste a secret key here.
+const SUPABASE_URL = 'https://gyeimlwyfcqtukkwbjtf.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL';
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ROLE_NAMES = {hr: 'HR', md: 'MD', admin: 'Admin'};
+let roles = [], rows = [];
+
+function show(view) { $('login').hidden = view !== 'login'; $('app').hidden = view !== 'app'; }
+function msg(el, text, bad) { el.textContent = text; el.className = 'msg' + (bad ? ' bad' : ''); }
+const canEdit = () => roles.includes('hr') || roles.includes('admin');
+
+async function boot() {
+  const { data } = await db.auth.getSession();
+  if (data.session) load(data.session.user); else show('login');
+}
+
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  msg($('loginMsg'), 'Signing in…');
+  const { data, error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+  if (error) { msg($('loginMsg'), 'Sign-in failed: ' + error.message, true); return; }
+  $('password').value = '';
+  msg($('loginMsg'), '');
+  load(data.user);
+});
+
+$('signOut').onclick = async () => { await db.auth.signOut(); rows = []; roles = []; show('login'); };
+
+async function load(user) {
+  show('app');
+  $('who').textContent = user.email;
+  const r = await db.from('user_roles').select('role');
+  roles = r.error ? [] : r.data.map(x => x.role);
+  $('roles').textContent = roles.length ? roles.map(x => ROLE_NAMES[x] || x).join(', ') : 'Employee';
+  $('addBtn').hidden = !canEdit();
+  const d = await db.from('departments').select('id,name').eq('active', true).order('name');
+  $('dept').innerHTML = '<option value="">Select department</option>' +
+    (d.data || []).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+  await refresh();
+}
+
+async function refresh() {
+  const r = await db.from('employees')
+    .select('id,emp_code,full_name,designation,status,is_test,departments(name)')
+    .order('emp_code');
+  if (r.error) { msg($('listMsg'), 'Couldn’t load employees: ' + r.error.message, true); return; }
+  rows = r.data;
+  msg($('listMsg'), '');
+  draw();
+}
+
+function draw() {
+  const q = $('search').value.trim().toLowerCase();
+  const f = rows.filter(x => [x.emp_code, x.full_name, x.designation, x.departments && x.departments.name]
+    .join(' ').toLowerCase().includes(q));
+  $('count').textContent = f.length + ' of ' + rows.length + ' employees';
+  $('rows').innerHTML = f.length ? f.map(x => `<tr>
+      <td>${esc(x.emp_code)}</td>
+      <td>${esc(x.full_name)}${x.is_test ? ' <span class="tag">test</span>' : ''}</td>
+      <td>${esc(x.departments ? x.departments.name : '')}</td>
+      <td>${esc(x.designation || '')}</td>
+      <td>${x.status === 'active' ? 'Active' : 'Left'}</td></tr>`).join('')
+    : '<tr><td colspan="5" class="empty">No employees to show. If you expected some, ask HR to check your access.</td></tr>';
+}
+
+$('search').addEventListener('input', draw);
+$('addBtn').onclick = () => { $('addForm').reset(); msg($('addMsg'), ''); $('dlg').showModal(); };
+$('cancel').onclick = () => $('dlg').close();
+
+$('addForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const v = id => $(id).value.trim() || null;
+  const rec = {
+    emp_code: v('code'), full_name: v('name'), department_id: v('dept'), designation: v('desig'),
+    date_of_joining: v('joined'), email: v('mail') ? v('mail').toLowerCase() : null, mobile: v('mobile')
+  };
+  msg($('addMsg'), 'Saving…');
+  const { error } = await db.from('employees').insert(rec);
+  if (error) { msg($('addMsg'), 'Couldn’t save: ' + error.message, true); return; }
+  $('dlg').close();
+  refresh();
+});
+
+boot();
+</script>
+</body>
+</html>
