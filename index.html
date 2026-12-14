@@ -37,6 +37,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 .row{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 dialog{padding:20px;overflow:auto}
 input[readonly]{opacity:.6;cursor:not-allowed}
+#impErr{color:var(--bad);padding-left:18px;max-height:30vh;overflow:auto}
 tbody tr.click{cursor:pointer}
 tbody tr.click:hover{background:var(--bg)}
 </style>
@@ -70,6 +71,8 @@ tbody tr.click:hover{background:var(--bg)}
     <div class="bar">
       <input id="search" type="search" placeholder="Search by name, code, department or designation" aria-label="Search employees">
       <button id="addBtn" type="button" hidden>Add employee</button>
+      <button id="impBtn" class="ghost" type="button" hidden>Import CSV</button>
+      <input id="impFile" type="file" accept=".csv,text/csv" hidden>
     </div>
     <p id="count" class="msg"></p>
     <p id="listMsg" class="msg" role="status"></p>
@@ -127,6 +130,17 @@ tbody tr.click:hover{background:var(--bg)}
   </form>
 </dialog>
 
+<dialog id="imp">
+  <h1>Import employees</h1>
+  <p id="impInfo"></p>
+  <ul id="impErr"></ul>
+  <p id="impMsg" class="msg" role="status"></p>
+  <div class="row">
+    <button id="impCancel" class="ghost" type="button">Cancel</button>
+    <button id="impGo" type="button">Import employees</button>
+  </div>
+</dialog>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 // The publishable key is designed to sit in a web page. Never paste a secret key here.
@@ -137,7 +151,7 @@ const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ROLE_NAMES = {hr: 'HR', md: 'MD', admin: 'Admin'};
-let roles = [], rows = [];
+let roles = [], rows = [], depts = [];
 
 function show(view) { $('login').hidden = view !== 'login'; $('app').hidden = view !== 'app'; }
 function msg(el, text, bad) { el.textContent = text; el.className = 'msg' + (bad ? ' bad' : ''); }
@@ -167,9 +181,10 @@ async function load(user) {
   roles = r.error ? [] : r.data.map(x => x.role);
   $('roles').textContent = roles.length ? roles.map(x => ROLE_NAMES[x] || x).join(', ') : 'Employee';
   $('addBtn').hidden = !canEdit();
+  $('impBtn').hidden = !canEdit();
   const d = await db.from('departments').select('id,name').eq('active', true).order('name');
   $('dept').innerHTML = '<option value="">Select department</option>' +
-    (d.data || []).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+    (depts = d.data || []).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
   await refresh();
 }
 
@@ -240,6 +255,96 @@ $('addForm').addEventListener('submit', async e => {
   $('dlg').close();
   refresh();
 });
+
+// ---------- CSV import (HR and Admin) ----------
+const ETYPES = ['permanent', 'probation', 'contract'];
+let pending = [];
+
+function parseCSV(t) {
+  const out = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); f = ''; out.push(row); row = []; }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); out.push(row); }
+  return out.filter(r => r.some(x => x.trim()));
+}
+
+function isoDate(s) {   // blank -> null, invalid -> undefined
+  s = (s || '').trim(); if (!s) return null;
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/), y, mo, d;
+  if (m) [, y, mo, d] = m;
+  else if ((m = s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/))) [, d, mo, y] = m;
+  else return undefined;
+  const dt = new Date(Date.UTC(+y, +mo - 1, +d));
+  return dt.getUTCMonth() === +mo - 1 && dt.getUTCDate() === +d
+    ? y + '-' + String(mo).padStart(2, '0') + '-' + String(d).padStart(2, '0') : undefined;
+}
+
+$('impBtn').onclick = () => $('impFile').click();
+$('impCancel').onclick = () => $('imp').close();
+
+$('impFile').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = '';
+  if (!file) return;
+  const table = parseCSV((await file.text()).replace(/^\uFEFF/, ''));
+  const head = (table.shift() || []).map(h => h.trim().toLowerCase());
+  const col = n => head.indexOf(n);
+  const errs = [], good = [], seen = new Set(), seenMail = new Set();
+  const known = new Set(rows.map(x => x.emp_code));
+  const inFile = new Set(table.map(r => (r[col('emp_code')] || '').trim()));
+  if (col('emp_code') < 0 || col('full_name') < 0) {
+    errs.push('The first row must contain the headings emp_code and full_name. Please start from the template.');
+  } else table.forEach((r, i) => {
+    const g = n => col(n) < 0 ? '' : (r[col(n)] || '').trim();
+    const bad = m => errs.push('Row ' + (i + 2) + ' (' + (g('emp_code') || 'no code') + '): ' + m);
+    const code = g('emp_code'), name = g('full_name');
+    if (!code || !name) return bad('emp_code and full_name are required.');
+    if (seen.has(code)) return bad('this code appears twice in the file.');
+    seen.add(code);
+    const dep = g('department') ? depts.find(x => x.name.toLowerCase() === g('department').toLowerCase()) : null;
+    if (g('department') && !dep) return bad('unknown department "' + g('department') + '".');
+    const joined = isoDate(g('date_of_joining'));
+    if (joined === undefined) return bad('date_of_joining must look like 2026-04-15 or 15-04-2026.');
+    const et = g('employment_type').toLowerCase();
+    if (et && !ETYPES.includes(et)) return bad('employment_type must be permanent, probation or contract.');
+    const mail = g('email').toLowerCase();
+    if (mail && seenMail.has(mail)) return bad('this email appears twice in the file.');
+    if (mail) seenMail.add(mail);
+    const boss = g('reports_to');
+    if (boss && !known.has(boss) && !inFile.has(boss)) return bad('reports_to "' + boss + '" is not an employee code.');
+    good.push({ boss, rec: { emp_code: code, full_name: name, department_id: dep ? dep.id : null,
+      designation: g('designation') || null, date_of_joining: joined, email: mail || null,
+      mobile: g('mobile') || null, employment_type: et || null, shift: g('shift') || null } });
+  });
+  pending = good;
+  $('impInfo').textContent = good.length + ' employees are ready to import. ' + errs.length + ' rows have problems and will be skipped.';
+  $('impErr').innerHTML = errs.slice(0, 12).map(m => '<li>' + esc(m) + '</li>').join('')
+    + (errs.length > 12 ? '<li>…and ' + (errs.length - 12) + ' more.</li>' : '');
+  $('impGo').disabled = !good.length;
+  msg($('impMsg'), '');
+  $('imp').showModal();
+});
+
+$('impGo').onclick = async () => {
+  $('impGo').disabled = true; msg($('impMsg'), 'Importing…');
+  for (let i = 0; i < pending.length; i += 50) {
+    const { error } = await db.from('employees').upsert(pending.slice(i, i + 50).map(x => x.rec), { onConflict: 'emp_code' });
+    if (error) { msg($('impMsg'), 'Stopped: ' + error.message, true); $('impGo').disabled = false; return; }
+  }
+  await refresh();
+  const idOf = Object.fromEntries(rows.map(x => [x.emp_code, x.id]));
+  for (const x of pending.filter(x => x.boss)) {
+    await db.from('employees').update({ manager_id: idOf[x.boss] }).eq('emp_code', x.rec.emp_code);
+  }
+  await refresh();
+  $('imp').close();
+  msg($('listMsg'), pending.length + ' employees imported.');
+};
 
 boot();
 </script>
