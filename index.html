@@ -75,6 +75,7 @@ tbody tr.click:hover{background:var(--bg)}
       <input id="impFile" type="file" accept=".csv,text/csv" hidden>
     </div>
     <p id="count" class="msg"></p>
+    <p id="syncInfo" class="msg"></p>
     <p id="listMsg" class="msg" role="status"></p>
     <div class="wrap">
       <table>
@@ -182,6 +183,13 @@ async function load(user) {
   $('roles').textContent = roles.length ? roles.map(x => ROLE_NAMES[x] || x).join(', ') : 'Employee';
   $('addBtn').hidden = !canEdit();
   $('impBtn').hidden = !canEdit();
+  $('syncInfo').textContent = '';
+  const sy = await db.from('sync_status').select('*').limit(1);
+  if (sy.data && sy.data.length) {
+    const x = sy.data[0], when = t => t ? new Date(t).toLocaleString('en-IN') : 'never';
+    msg($('syncInfo'), 'Biometric sync: last run ' + when(x.last_sync_at) + ', newest punch ' + when(x.last_punch_at)
+      + (x.last_error ? '. Last error: ' + x.last_error : '.'), !!x.last_error);
+  }
   const d = await db.from('departments').select('id,name').eq('active', true).order('name');
   $('dept').innerHTML = '<option value="">Select department</option>' +
     (depts = d.data || []).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
