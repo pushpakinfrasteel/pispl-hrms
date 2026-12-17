@@ -72,6 +72,7 @@ tbody tr.click:hover{background:var(--bg)}
       <input id="search" type="search" placeholder="Search by name, code, department or designation" aria-label="Search employees">
       <button id="addBtn" type="button" hidden>Add employee</button>
       <button id="impBtn" class="ghost" type="button" hidden>Import CSV</button>
+      <button id="expBtn" class="ghost" type="button" hidden>Export CSV</button>
       <input id="impFile" type="file" accept=".csv,text/csv" hidden>
     </div>
     <p id="count" class="msg"></p>
@@ -183,6 +184,7 @@ async function load(user) {
   $('roles').textContent = roles.length ? roles.map(x => ROLE_NAMES[x] || x).join(', ') : 'Employee';
   $('addBtn').hidden = !canEdit();
   $('impBtn').hidden = !canEdit();
+  $('expBtn').hidden = !canEdit();
   $('syncInfo').textContent = '';
   const sy = await db.from('sync_status').select('*').limit(1);
   if (sy.data && sy.data.length) {
@@ -296,9 +298,31 @@ function isoDate(s) {   // blank -> null, invalid -> undefined
 $('impBtn').onclick = () => $('impFile').click();
 $('impCancel').onclick = () => $('imp').close();
 
+$('expBtn').onclick = () => {
+  const cols = ['emp_code', 'full_name', 'department', 'designation', 'date_of_joining', 'email', 'mobile', 'reports_to',
+    'employment_type', 'shift', 'work_location', 'status', 'date_of_leaving', 'punch_method', 'punch_area'];
+  const codeOf = Object.fromEntries(rows.map(x => [x.id, x.emp_code]));
+  const cell = v => {
+    let t = v === null || v === undefined ? '' : String(v);
+    if (/^[=+\-@]/.test(t)) t = "'" + t;               // stops Excel treating text as a formula
+    return '"' + t.replace(/"/g, '""') + '"';
+  };
+  const lines = [cols.join(',')].concat(rows.map(x => [x.emp_code, x.full_name, x.departments ? x.departments.name : '',
+    x.designation, x.date_of_joining, x.email, x.mobile, x.manager_id ? codeOf[x.manager_id] : '', x.employment_type,
+    x.shift, x.work_location, x.status, x.date_of_leaving, x.punch_method, x.punch_area].map(cell).join(',')));
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'employees_' + new Date().toISOString().slice(0, 10) + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
 $('impFile').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = '';
   if (!file) return;
+  const dd = await db.from('departments').select('id,name').eq('active', true);
+  if (dd.data) depts = dd.data;
   const table = parseCSV((await file.text()).replace(/^\uFEFF/, ''));
   const head = (table.shift() || []).map(h => h.trim().toLowerCase());
   const col = n => head.indexOf(n);
@@ -325,9 +349,25 @@ $('impFile').addEventListener('change', async e => {
     if (mail) seenMail.add(mail);
     const boss = g('reports_to');
     if (boss && !known.has(boss) && !inFile.has(boss)) return bad('reports_to "' + boss + '" is not an employee code.');
-    good.push({ boss, rec: { emp_code: code, full_name: name, department_id: dep ? dep.id : null,
+    const rec = { emp_code: code, full_name: name, department_id: dep ? dep.id : null,
       designation: g('designation') || null, date_of_joining: joined, email: mail || null,
-      mobile: g('mobile') || null, employment_type: et || null, shift: g('shift') || null } });
+      mobile: g('mobile') || null, employment_type: et || null, shift: g('shift') || null };
+    // Optional columns: only used when the file has them
+    if (col('work_location') >= 0) rec.work_location = g('work_location') || null;
+    if (col('date_of_leaving') >= 0) {
+      const left = isoDate(g('date_of_leaving'));
+      if (left === undefined) return bad('date_of_leaving must look like 2026-04-15 or 15-04-2026.');
+      rec.date_of_leaving = left;
+    }
+    const pick = (name, allowed) => {
+      const v = g(name).toLowerCase();
+      if (!v) return true;
+      if (!allowed.includes(v)) { bad(name + ' must be one of: ' + allowed.join(', ') + '.'); return false; }
+      rec[name] = v; return true;
+    };
+    if (!pick('status', ['active', 'left']) || !pick('punch_method', ['biometric', 'mobile', 'both'])
+        || !pick('punch_area', ['office', 'anywhere'])) return;
+    good.push({ boss, rec });
   });
   pending = good;
   $('impInfo').textContent = good.length + ' employees are ready to import. ' + errs.length + ' rows have problems and will be skipped.';
