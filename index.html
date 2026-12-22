@@ -302,7 +302,7 @@ $('impCancel').onclick = () => $('imp').close();
 
 $('expBtn').onclick = () => {
   const cols = ['emp_code', 'hr_code', 'company', 'full_name', 'department', 'designation', 'date_of_joining', 'email', 'mobile',
-    'reports_to', 'shift', 'work_location', 'status', 'date_of_leaving', 'punch_method', 'punch_area'];
+    'reports_to', 'shift', 'work_location', 'status', 'date_of_leaving', 'punch_method', 'punch_area', 'check_name'];
   const codeOf = Object.fromEntries(rows.map(x => [x.id, x.emp_code]));
   const cell = v => {
     let t = v === null || v === undefined ? '' : String(v);
@@ -312,7 +312,7 @@ $('expBtn').onclick = () => {
   const lines = [cols.join(',')].concat(rows.map(x => [x.emp_code, x.hr_code, x.company, x.full_name,
     x.departments ? x.departments.name : '', x.designation, x.date_of_joining, x.email, x.mobile,
     x.manager_id ? codeOf[x.manager_id] : '', x.shift, x.work_location, x.status, x.date_of_leaving,
-    x.punch_method, x.punch_area].map(cell).join(',')));
+    x.punch_method, x.punch_area, x.full_name].map(cell).join(',')));
   const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -331,6 +331,8 @@ $('impFile').addEventListener('change', async e => {
   const col = n => head.indexOf(n);
   const errs = [], good = [], seen = new Set(), seenMail = new Set(), seenHr = new Set();
   const known = new Set(rows.map(x => x.emp_code));
+  const nameOf = Object.fromEntries(rows.map(x => [x.emp_code, x.full_name]));
+  const flat = t => String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   const inFile = new Set(table.map(r => (r[col('emp_code')] || '').trim()));
   if (col('emp_code') < 0) {
     errs.push('The first row must contain the heading emp_code. Please start from an exported file or the template.');
@@ -342,6 +344,8 @@ $('impFile').addEventListener('change', async e => {
     if (isNew && !g('full_name')) return bad('full_name is required for a new employee.');
     if (seen.has(code)) return bad('this code appears twice in the file.');
     seen.add(code);
+    if (g('check_name') && !isNew && flat(g('check_name')) !== flat(nameOf[code]))
+      return bad('check_name "' + g('check_name') + '" does not match the saved name "' + nameOf[code] + '". The columns may have shifted, so this row was skipped.');
     // A missing column, or a blank cell, leaves the saved value unchanged.
     ['full_name', 'designation', 'mobile', 'shift', 'work_location', 'company'].forEach(n => { if (g(n)) rec[n] = g(n); });
     if (g('hr_code')) {
