@@ -42,6 +42,8 @@ th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
     <h2>Leave types (days per year; blank means no balance)</h2>
     <form id="tf"><label>New type<input id="tname" required></label><label>Pay<select id="tpaid"><option value="1">Paid</option><option value="">Unpaid</option></select></label><button>Add type</button></form>
     <div class="cards" id="types"></div>
+    <h2>Missing gender or joining date (needed for monthly leave)</h2>
+    <div class="cards" id="miss"></div>
   </section>
 </main>
 <script src="nav.js"></script>
@@ -54,10 +56,34 @@ const dmy = d => d.split('-').reverse().join('-');
 let me = null, staff = false, admin = false, types = [], hols = [], reqs = [];
 const year = String(new Date().getFullYear());
 const limit = name => types.find(t => t.name === name)?.yearly_days;
-// Never below zero: Accounts handles any excess in salary
+// Monthly credit on the 21st, after 3 months. Never below zero; up to 12 days move to next year.
+const START = '2026-12-21', CAP = 12, RATE = { male: 1.75, female: 2.25 };
+let people = [];
+const pooled = name => types.find(t => t.name === name)?.pooled;
+const hasBal = name => pooled(name) || limit(name) != null;
+const approved = emp => reqs.filter(r => r.emp_id === emp && r.status === 'approved' && r.from_date >= START);
+function pool(emp) {
+  const p = people.find(x => x.id === emp);
+  if (!p?.gender || !p.date_of_joining) return null;
+  const j = new Date(p.date_of_joining + 'T00:00:00Z');
+  j.setUTCMonth(j.getUTCMonth() + 3);
+  const from = j.toISOString().slice(0, 10), now = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const events = approved(emp).filter(r => pooled(r.leave_type)).map(r => [r.from_date, -Number(r.days)]);
+  for (let i = 0; ; i++) {
+    const d = new Date(Date.UTC(2026, 11 + i, 21)).toISOString().slice(0, 10);
+    if (d > now) break;
+    if (d >= from) events.push([d, RATE[p.gender]]);
+  }
+  let bal = 0, year = '2026';
+  events.sort((a, b) => a[0].localeCompare(b[0])).forEach(([d, n]) => {
+    if (d.slice(0, 4) !== year) { bal = Math.min(bal, CAP); year = d.slice(0, 4); }
+    bal = Math.max(0, bal + n);
+  });
+  return now.slice(0, 4) !== year ? Math.min(bal, CAP) : bal;
+}
 function left(emp, name) {
-  const used = reqs.filter(r => r.emp_id === emp && r.leave_type === name && r.status === 'approved' && r.from_date.startsWith(year))
-    .reduce((n, r) => n + Number(r.days), 0);
+  if (pooled(name)) return pool(emp) ?? 0;
+  const used = approved(emp).filter(r => r.leave_type === name && r.from_date.startsWith(year)).reduce((n, r) => n + Number(r.days), 0);
   return Math.max(0, Number(limit(name)) - used);
 }
 function count() {
@@ -71,7 +97,7 @@ function count() {
 }
 function preview() {
   const t = $('type').value, n = count();
-  $('preview').textContent = !n ? '' : `This request: ${n} day(s).` + (t && limit(t) != null ? ` Balance before: ${left(me, t)}, after approval: ${Math.max(0, left(me, t) - n)}.` : '');
+  $('preview').textContent = !n ? '' : `This request: ${n} day(s).` + (t && hasBal(t) ? ` Balance before: ${left(me, t)}, after approval: ${Math.max(0, left(me, t) - n)}.` : '');
 }
 const options = (sel, all) => `<option value="">Not sure (manager or HR will choose)</option>` + types.filter(t => all || !t.staff_only)
   .map(t => `<option ${t.name === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
@@ -83,16 +109,24 @@ async function refresh() {
   if (![t, h, r].every(ok)) return;
   types = t.data; hols = h.data; reqs = r.data;
   $('type').innerHTML = options('');
-  $('bal').innerHTML = types.filter(x => x.yearly_days != null).map(x => `<div>${esc(x.name)}<br><b>${left(me, x.name)}</b> of ${x.yearly_days}</div>`).join('') || '<div>Balances are not set yet.</div>';
+  const e = await db.from('employees').select('id,full_name,gender,date_of_joining,status').order('full_name');
+  if (!ok(e)) return;
+  people = e.data;
+  const mine = pool(me);
+  $('bal').innerHTML = `<div>Monthly leave (CL, SL, Medical)<br><b>${mine ?? 'HR must add your gender and joining date'}</b></div>`
+    + types.filter(x => !x.pooled && x.yearly_days != null).map(x => `<div>${esc(x.name)}<br><b>${left(me, x.name)}</b> of ${x.yearly_days}</div>`).join('');
+  $('miss').innerHTML = people.filter(p => p.status === 'active' && (!p.gender || !p.date_of_joining)).map(p =>
+    `<div>${esc(p.full_name)}<br><select data-id="${p.id}" data-col="gender"><option value="">Gender</option><option value="male" ${p.gender === 'male' ? 'selected' : ''}>Male</option><option value="female" ${p.gender === 'female' ? 'selected' : ''}>Female</option></select>
+    <input type="date" data-id="${p.id}" data-col="date_of_joining" value="${p.date_of_joining || ''}"></div>`).join('') || '<div>All complete.</div>';
   $('rows').innerHTML = reqs.map(x => {
     const can = x.emp_id !== me && (staff || x.employees?.manager_id === me);
-    const bal = x.leave_type && limit(x.leave_type) != null ? `<br><small>Balance ${left(x.emp_id, x.leave_type)}</small>` : '';
+    const bal = x.leave_type && hasBal(x.leave_type) ? `<br><small>Balance ${left(x.emp_id, x.leave_type)}</small>` : '';
     return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${dmy(x.from_date)} to ${dmy(x.to_date)}${x.half ? ` (${x.half} half)` : ''}</td><td>${x.days}</td>
       <td>${can ? `<select>${options(x.leave_type, true)}</select>` : esc(x.leave_type || 'Not chosen')}${bal}</td><td>${esc(x.reason)}</td><td><b>${x.status}</b></td>
       <td>${can ? `<input placeholder="Reason" value="${esc(x.note)}"> <button data-s="approved">Approve</button> <button data-s="hold">Hold</button> <button data-s="rejected">Reject</button>` : esc(x.note)}</td></tr>`;
   }).join('') || '<tr><td colspan="7">No leave requests yet.</td></tr>';
   $('hols').innerHTML = hols.map(x => `<div>${dmy(x.day)} ${esc(x.name)} ${admin ? `<button data-day="${x.day}">Remove</button>` : ''}</div>`).join('');
-  $('types').innerHTML = types.map(x => `<div>${esc(x.name)} (${x.paid ? 'Paid' : 'Unpaid'}) <input type="number" min="0" step="0.5" style="width:70px" data-type="${esc(x.name)}" value="${x.yearly_days ?? ''}"></div>`).join('');
+  $('types').innerHTML = types.filter(x => !x.pooled).map(x => `<div>${esc(x.name)} (${x.paid ? 'Paid' : 'Unpaid'}) <input type="number" min="0" step="0.5" style="width:70px" data-type="${esc(x.name)}" value="${x.yearly_days ?? ''}"></div>`).join('');
 }
 
 $('f').oninput = preview;
@@ -121,6 +155,10 @@ $('hols').onclick = async e => {
 $('tf').onsubmit = async e => {
   e.preventDefault();
   if (ok(await db.from('leave_types').insert({ name: $('tname').value.trim(), paid: !!$('tpaid').value }))) { $('tf').reset(); refresh(); }
+};
+$('miss').onchange = async e => {
+  const i = e.target;
+  if (i.value && ok(await db.from('employees').update({ [i.dataset.col]: i.value }).eq('id', i.dataset.id))) refresh();
 };
 $('types').onchange = async e => {
   const i = e.target;
