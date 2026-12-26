@@ -4,9 +4,9 @@
 <style>:root{color-scheme:light dark}body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif}main{margin:0 auto;padding:20px}
 input,button{font:inherit;padding:8px 12px;margin:4px}table{border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:6px 12px;border-bottom:1px solid #8886}</style></head><body><main>
 <h2>Employee logins (Admin and HR)</h2>
-<form id="one"><input id="code" placeholder="Employee ID" required><input id="email" type="email" placeholder="Email">
+<form id="one"><input id="code" placeholder="Machine ID, e.g. 106" required><input id="email" type="email" placeholder="Email">
 <button value="create">Create login</button><button value="reset">Reset password</button></form>
-<p>Bulk: CSV with the headings <b>emp_code,email</b> <input id="file" type="file" accept=".csv"></p>
+<p>Bulk: CSV with the headings <b>emp_code,email</b> <input id="file" type="file" accept=".csv"> <a href="data:text/csv,emp_code%2Cemail%0A" download="logins_template.csv">Download blank template</a></p>
 <p id="msg" role="status"></p>
 <button id="dl" hidden>Download password list</button>
 <table><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Temporary password</th><th>Result</th></tr></thead><tbody id="rows"></tbody></table></main>
@@ -24,7 +24,7 @@ async function run(action, emp_code, email) {
   done.push(row);
   const tr = $("rows").insertRow();
   row.forEach(v => tr.insertCell().textContent = v);
-  $("dl").hidden = false;
+  if (r.password) $("dl").hidden = false;
 }
 $("one").onsubmit = async e => {
   e.preventDefault();
