@@ -3,7 +3,7 @@
   const here = location.pathname.split('/').pop() || 'index.html';
   const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['index.html', '👥 Employees']];
   const style = document.createElement('style');
-  style.textContent = 'main{max-width:1600px!important;padding:20px 24px!important}'
+  style.textContent = 'main{max-width:100%!important;padding:20px 24px!important}'
     + '#topnav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 24px;background:#173f5f}'
     + '#topnav b{color:#fff;font-size:18px;margin-right:18px}'
     + '#topnav a{color:#fff;text-decoration:none;font-weight:600;padding:8px 18px;border:1px solid #ffffff66;border-radius:6px}'
