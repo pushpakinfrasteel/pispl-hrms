@@ -104,7 +104,7 @@ async function load() {
       .order('punched_at').order('emp_code'));
     if (mine !== run) return;
     const by = {};
-    punches.forEach(p => (by[p.emp_code] ||= []).push((Date.parse(p.punched_at) - start) / 60000));
+    punches.forEach(p => (by[p.emp_code] ||= []).push(Math.floor((Date.parse(p.punched_at) - start) / 60000)));
     list = employees.filter(e => e.status === 'active' || by[e.emp_code])
       .map(e => judge(e, by[e.emp_code] || [], date))
       .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
