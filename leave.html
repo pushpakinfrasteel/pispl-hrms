@@ -15,21 +15,34 @@ input,select,button{font:inherit;padding:8px 12px;border:1px solid var(--line);b
 .wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}
 table{border-collapse:collapse;width:100%;min-width:640px}
 th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+.cards{display:flex;flex-wrap:wrap;gap:10px}.cards div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 14px}
 </style>
 </head>
 <body>
 <main>
+  <h2>My leave balance (this year)</h2>
+  <div class="cards" id="bal"></div>
   <h2>Apply for leave</h2>
   <form id="f">
     <label>From<input id="from" type="date" required></label>
     <label>To<input id="to" type="date" required></label>
-    <label>Type<select id="type"><option>Casual</option><option>Sick</option><option>Unpaid</option></select></label>
+    <label>Day<select id="half"><option value="">Full day</option><option value="first">First half</option><option value="second">Second half</option></select></label>
+    <label>Type<select id="type"></select></label>
     <label style="flex:1">Reason<input id="reason" required></label>
     <button>Apply</button>
   </form>
+  <p id="preview"></p>
   <p id="msg" role="status"></p>
   <h2>Leave requests</h2>
-  <div class="wrap"><table><thead><tr><th>Employee</th><th>From</th><th>To</th><th>Type</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <div class="wrap"><table><thead><tr><th>Employee</th><th>Dates</th><th>Days</th><th>Type</th><th>Reason</th><th>Status</th><th>Decision</th></tr></thead><tbody id="rows"></tbody></table></div>
+  <section id="admin" hidden>
+    <h2>Holiday list</h2>
+    <form id="hf"><label>Date<input id="hday" type="date" required></label><label>Name<input id="hname" required></label><button>Add holiday</button></form>
+    <div class="cards" id="hols"></div>
+    <h2>Leave types (days per year; blank means no balance)</h2>
+    <form id="tf"><label>New type<input id="tname" required></label><label>Pay<select id="tpaid"><option value="1">Paid</option><option value="">Unpaid</option></select></label><button>Add type</button></form>
+    <div class="cards" id="types"></div>
+  </section>
 </main>
 <script src="nav.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -38,32 +51,80 @@ const db = supabase.createClient('https://gyeimlwyfcqtukkwbjtf.supabase.co', 'sb
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dmy = d => d.split('-').reverse().join('-');
-let me = null, staff = false;
+let me = null, staff = false, admin = false, types = [], hols = [], reqs = [];
+const year = String(new Date().getFullYear());
+const limit = name => types.find(t => t.name === name)?.yearly_days;
+// Never below zero: Accounts handles any excess in salary
+function left(emp, name) {
+  const used = reqs.filter(r => r.emp_id === emp && r.leave_type === name && r.status === 'approved' && r.from_date.startsWith(year))
+    .reduce((n, r) => n + Number(r.days), 0);
+  return Math.max(0, Number(limit(name)) - used);
+}
+function count() {
+  const a = $('from').value, b = $('to').value;
+  if (!a || !b || b < a) return 0;
+  if ($('half').value) return 0.5;
+  let n = 0;
+  for (let d = new Date(a + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= b; d.setUTCDate(d.getUTCDate() + 1))
+    if (d.getUTCDay() !== 0 && !hols.some(h => h.day === d.toISOString().slice(0, 10))) n++;
+  return n;
+}
+function preview() {
+  const t = $('type').value, n = count();
+  $('preview').textContent = !n ? '' : `This request: ${n} day(s).` + (t && limit(t) != null ? ` Balance before: ${left(me, t)}, after approval: ${Math.max(0, left(me, t) - n)}.` : '');
+}
+const options = (sel, all) => `<option value="">Not sure (manager or HR will choose)</option>` + types.filter(t => all || !t.staff_only)
+  .map(t => `<option ${t.name === sel ? 'selected' : ''}>${esc(t.name)}</option>`).join('');
+function ok(res) { if (res.error) $('msg').textContent = 'Couldn’t complete: ' + res.error.message; return !res.error; }
 
 async function refresh() {
-  const { data, error } = await db.from('leave_requests').select('*,employees(full_name,manager_id)').order('created_at', { ascending: false });
-  if (error) { $('msg').textContent = 'Couldn’t load requests: ' + error.message; return; }
-  $('rows').innerHTML = data.map(x => {
-    const can = x.status === 'pending' && x.emp_id !== me && (staff || x.employees?.manager_id === me);
-    return `<tr><td>${esc(x.employees?.full_name)}</td><td>${dmy(x.from_date)}</td><td>${dmy(x.to_date)}</td><td>${x.leave_type}</td><td>${esc(x.reason)}</td><td>${x.status}</td>
-      <td>${can ? `<button data-id="${x.id}" data-s="approved">Approve</button> <button data-id="${x.id}" data-s="rejected">Reject</button>` : ''}</td></tr>`;
+  const [t, h, r] = await Promise.all([db.from('leave_types').select('*').order('name'), db.from('holidays').select('*').order('day'),
+    db.from('leave_requests').select('*,employees(full_name,manager_id)').order('created_at', { ascending: false })]);
+  if (![t, h, r].every(ok)) return;
+  types = t.data; hols = h.data; reqs = r.data;
+  $('type').innerHTML = options('');
+  $('bal').innerHTML = types.filter(x => x.yearly_days != null).map(x => `<div>${esc(x.name)}<br><b>${left(me, x.name)}</b> of ${x.yearly_days}</div>`).join('') || '<div>Balances are not set yet.</div>';
+  $('rows').innerHTML = reqs.map(x => {
+    const can = x.emp_id !== me && (staff || x.employees?.manager_id === me);
+    const bal = x.leave_type && limit(x.leave_type) != null ? `<br><small>Balance ${left(x.emp_id, x.leave_type)}</small>` : '';
+    return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${dmy(x.from_date)} to ${dmy(x.to_date)}${x.half ? ` (${x.half} half)` : ''}</td><td>${x.days}</td>
+      <td>${can ? `<select>${options(x.leave_type, true)}</select>` : esc(x.leave_type || 'Not chosen')}${bal}</td><td>${esc(x.reason)}</td><td><b>${x.status}</b></td>
+      <td>${can ? `<input placeholder="Reason" value="${esc(x.note)}"> <button data-s="approved">Approve</button> <button data-s="hold">Hold</button> <button data-s="rejected">Reject</button>` : esc(x.note)}</td></tr>`;
   }).join('') || '<tr><td colspan="7">No leave requests yet.</td></tr>';
+  $('hols').innerHTML = hols.map(x => `<div>${dmy(x.day)} ${esc(x.name)} ${admin ? `<button data-day="${x.day}">Remove</button>` : ''}</div>`).join('');
+  $('types').innerHTML = types.map(x => `<div>${esc(x.name)} (${x.paid ? 'Paid' : 'Unpaid'}) <input type="number" min="0" step="0.5" style="width:70px" data-type="${esc(x.name)}" value="${x.yearly_days ?? ''}"></div>`).join('');
 }
 
+$('f').oninput = preview;
 $('f').onsubmit = async e => {
   e.preventDefault();
-  if ($('to').value < $('from').value) { $('msg').textContent = 'The To date is before the From date.'; return; }
-  const { error } = await db.from('leave_requests').insert({ emp_id: me, from_date: $('from').value, to_date: $('to').value, leave_type: $('type').value, reason: $('reason').value.trim() });
-  $('msg').textContent = error ? 'Couldn’t apply: ' + error.message : 'Leave request sent for approval.';
-  if (!error) { $('f').reset(); refresh(); }
+  if ($('to').value < $('from').value || ($('half').value && $('to').value !== $('from').value)) { $('msg').textContent = 'Check the dates. A half day needs the same From and To date.'; return; }
+  const res = await db.from('leave_requests').insert({ emp_id: me, from_date: $('from').value, to_date: $('to').value, half: $('half').value, leave_type: $('type').value || null, reason: $('reason').value.trim() });
+  if (ok(res)) { $('msg').textContent = 'Sent for approval.'; $('f').reset(); $('preview').textContent = ''; refresh(); }
 };
-
 $('rows').onclick = async e => {
-  const b = e.target.closest('button[data-id]');
+  const b = e.target.closest('button[data-s]');
   if (!b) return;
-  const { error } = await db.from('leave_requests').update({ status: b.dataset.s }).eq('id', b.dataset.id);
-  $('msg').textContent = error ? 'Couldn’t save: ' + error.message : 'Request ' + b.dataset.s + '.';
-  refresh();
+  const tr = b.closest('tr'), type = tr.querySelector('select').value || null, note = tr.querySelector('input').value.trim() || null, s = b.dataset.s;
+  if (s === 'approved' && !type) { $('msg').textContent = 'Choose the leave type before approving.'; return; }
+  if (s !== 'approved' && !note) { $('msg').textContent = 'Write a reason for Hold or Reject.'; return; }
+  if (ok(await db.from('leave_requests').update({ status: s, leave_type: type, note }).eq('id', tr.dataset.id))) { $('msg').textContent = 'Saved.'; refresh(); }
+};
+$('hf').onsubmit = async e => {
+  e.preventDefault();
+  if (ok(await db.from('holidays').upsert({ day: $('hday').value, name: $('hname').value.trim() }))) { $('hf').reset(); refresh(); }
+};
+$('hols').onclick = async e => {
+  const d = e.target.dataset.day;
+  if (d && ok(await db.from('holidays').delete().eq('day', d))) refresh();
+};
+$('tf').onsubmit = async e => {
+  e.preventDefault();
+  if (ok(await db.from('leave_types').insert({ name: $('tname').value.trim(), paid: !!$('tpaid').value }))) { $('tf').reset(); refresh(); }
+};
+$('types').onchange = async e => {
+  const i = e.target;
+  if (ok(await db.from('leave_types').update({ yearly_days: i.value === '' ? null : Number(i.value) }).eq('name', i.dataset.type))) refresh();
 };
 
 (async () => {
@@ -72,6 +133,8 @@ $('rows').onclick = async e => {
   const r = await db.from('user_roles').select('role');
   staff = (r.data || []).some(x => ['hr', 'md', 'admin'].includes(x.role));
   const emp = await db.from('employees').select('id').eq('user_id', data.session.user.id).limit(1);
+  admin = (r.data || []).some(x => ['hr', 'admin'].includes(x.role));
+  $('admin').hidden = !admin;
   me = emp.data?.[0]?.id || null;
   if (!me) $('f').hidden = true;
   refresh();

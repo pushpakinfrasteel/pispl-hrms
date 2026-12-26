@@ -47,6 +47,7 @@ th{color:var(--mut)}
 // Publishable key only. Never put a secret key in this file.
 const db = supabase.createClient('https://gyeimlwyfcqtukkwbjtf.supabase.co', 'sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL');
 const $ = id => document.getElementById(id);
+const HOL = new Set();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const START = 9 * 60 + 30;   // earlier arrivals count from 9:30
@@ -58,18 +59,19 @@ const hm = m => m == null ? '' : String(Math.floor(m / 60)).padStart(2, '0') + '
 let list = [], employees = [], run = 0;
 
 function judge(emp, times, date) {
-  const sunday = new Date(date + 'T00:00:00Z').getUTCDay() === 0;
+  const holiday = HOL.has(date);
+  const sunday = holiday || new Date(date + 'T00:00:00Z').getUTCDay() === 0;
   const isToday = date === today();
   const r = { code: emp.emp_code, name: emp.full_name, in: null, out: null, dur: null, late: null };
   if (!times.length) {
-    if (sunday) return { ...r, status: 'Weekly off' };
+    if (sunday) return { ...r, status: holiday ? 'Holiday' : 'Weekly off' };
     if (!/^\d+$/.test(emp.emp_code)) return { ...r, status: 'No machine ID', tone: 'warn' };
     return { ...r, status: isToday ? 'Not in yet' : 'Absent', tone: 'bad' };
   }
   r.in = times[0];
   const last = times[times.length - 1];
   if (last - r.in >= 5) { r.out = last; r.dur = last - r.in; }   // repeat touches are not an out-punch
-  if (sunday) return { ...r, status: 'Worked on weekly off' };
+  if (sunday) return { ...r, status: holiday ? 'Worked on holiday' : 'Worked on weekly off' };
   const counted = Math.max(r.in, START);
   const leaveAt = counted + NEED;
   if (r.in > START) r.late = r.in - START;
@@ -142,6 +144,7 @@ $('exp').onclick = () => {
 
 (async () => {
   const { data } = await db.auth.getSession();
+  ((await db.from('holidays').select('day')).data || []).forEach(h => HOL.add(h.day));
   if (!data.session) { location.replace('./'); return; }
   const r = await db.from('user_roles').select('role');
   if (!r.data || !r.data.some(x => ['hr', 'md', 'admin'].includes(x.role))) {

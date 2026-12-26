@@ -66,6 +66,7 @@ th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);font-
 // Publishable key only. Never put a secret key in this file.
 const db = supabase.createClient('https://gyeimlwyfcqtukkwbjtf.supabase.co', 'sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL');
 const $ = id => document.getElementById(id);
+const HOL = new Set();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const day = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const mins = t => Math.floor((Date.parse(t) - Date.parse(day(t) + 'T00:00:00+05:30')) / 60000);
@@ -91,7 +92,7 @@ function myCharts(days) {
   const done = t.in == null ? 0 : Math.max(0, Math.min(540, (t.out && t.status !== 'Working' ? t.out : now) - Math.max(t.in, 570)));
   const count = s => days.filter(x => x.status === s).length;
   const bars = days.slice().reverse().map(x => `<div class="col${x.date === today ? ' today' : ''}" title="${x.status}">
-    <div class="plot">${x.dur ? (x.dur / 60).toFixed(1) : ''}<i style="height:${Math.min(90, (x.dur || 0) / 660 * 100)}%;background:${x.status === 'Weekly off' ? 'var(--line)' : colour(x.status)}"></i></div>
+    <div class="plot">${x.dur ? (x.dur / 60).toFixed(1) : ''}<i style="height:${Math.min(90, (x.dur || 0) / 660 * 100)}%;background:${['Weekly off', 'Holiday'].includes(x.status) ? 'var(--line)' : colour(x.status)}"></i></div>
     ${+x.date.slice(8)}<br>${new Date(x.date + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</div>`).join('');
   $('myCharts').innerHTML =
     panel('Today’s 9 hours', donut([[Math.round(done / 5.4), 'var(--acc)', '%']], hm(done), 'completed'))
@@ -119,12 +120,13 @@ function teamCharts(emps, first) {
 
 // Same rules as the Attendance page
 function judge(date, times) {
-  const sunday = new Date(date + 'T00:00:00Z').getUTCDay() === 0;
+  const holiday = HOL.has(date);
+  const sunday = holiday || new Date(date + 'T00:00:00Z').getUTCDay() === 0;
   const first = times[0], last = times[times.length - 1];
   const out = times.length && last - first >= 5 ? last : null;
   const r = { date, in: first ?? null, out, dur: out == null ? null : out - first, leave: null };
-  if (first == null) return { ...r, status: sunday ? 'Weekly off' : date === today ? 'Not in yet' : 'Absent' };
-  if (sunday) return { ...r, status: 'Worked on weekly off' };
+  if (first == null) return { ...r, status: sunday ? (holiday ? 'Holiday' : 'Weekly off') : date === today ? 'Not in yet' : 'Absent' };
+  if (sunday) return { ...r, status: holiday ? 'Worked on holiday' : 'Worked on weekly off' };
   const counted = Math.max(first, 570);
   r.leave = counted + 540;
   if (out != null && Math.floor(out) >= Math.floor(r.leave)) return { ...r, status: 'Full day' };
@@ -175,6 +177,7 @@ async function company() {
 
 (async () => {
   const { data } = await db.auth.getSession();
+  ((await db.from('holidays').select('day')).data || []).forEach(h => HOL.add(h.day));
   if (!data.session) { location.replace('./'); return; }
   try {
     const roles = check(await db.from('user_roles').select('role')).map(x => x.role);
