@@ -7,7 +7,8 @@
     + '#topnav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 24px;background:#d4a017}'
     + '#topnav b{color:#5c0a0c;font-size:18px;margin-right:18px}'
     + '#topnav a{color:#5c0a0c;text-decoration:none;font-weight:700;padding:8px 18px;border:1px solid #5c0a0c;border-radius:6px}'
-    + '#topnav a.on{background:#7b1113;color:#fff}'
+    + '#topnav a.on{background:#ffe9a8;color:#5c0a0c;border:3px solid #5c0a0c}'
+    + 'button{background:#d4a017!important;color:#5c0a0c!important;border-color:#5c0a0c!important;font-weight:700!important}'
     + ':root{--acc:#7b1113!important;--accink:#fff!important}h1,h2{color:var(--acc)}'
     + '@media (prefers-color-scheme:dark){:root{--acc:#e5b840!important;--accink:#1b1200!important}}';
   const nav = document.createElement('nav');
