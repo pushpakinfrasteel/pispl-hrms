@@ -1,7 +1,14 @@
 // Shared button bar and full-width layout for every HRMS page
 (() => {
   const here = location.pathname.split('/').pop() || 'index.html';
-  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['index.html', '👥 Employees']];
+  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['index.html', '👥 Employees'], ['logins.html', '🔑 Logins'], ['password.html', '🔒 Password']];
+  // A temporary password must be changed before using any page
+  if (here !== 'password.html') setInterval(() => {
+    try {
+      const s = JSON.parse(localStorage.getItem('sb-gyeimlwyfcqtukkwbjtf-auth-token'));
+      if (s?.user?.app_metadata?.must_change) location.replace('password.html');
+    } catch {}
+  }, 500);
   const style = document.createElement('style');
   style.textContent = 'main{max-width:100%!important;padding:20px 24px!important}'
     + '#topnav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:12px 24px;background:#d4a017}'

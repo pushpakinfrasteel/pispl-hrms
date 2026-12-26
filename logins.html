@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PISPL HRMS</title>
+<style>:root{color-scheme:light dark}body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif}main{margin:0 auto;padding:20px}
+input,button{font:inherit;padding:8px 12px;margin:4px}table{border-collapse:collapse;margin-top:12px}th,td{text-align:left;padding:6px 12px;border-bottom:1px solid #8886}</style></head><body><main>
+<h2>Employee logins (Admin and HR)</h2>
+<form id="one"><input id="code" placeholder="Employee ID" required><input id="email" type="email" placeholder="Email">
+<button value="create">Create login</button><button value="reset">Reset password</button></form>
+<p>Bulk: CSV with the headings <b>emp_code,email</b> <input id="file" type="file" accept=".csv"></p>
+<p id="msg" role="status"></p>
+<button id="dl" hidden>Download password list</button>
+<table><thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Temporary password</th><th>Result</th></tr></thead><tbody id="rows"></tbody></table></main>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient("https://gyeimlwyfcqtukkwbjtf.supabase.co", "sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL");
+const $ = id => document.getElementById(id);
+async function call(body) { const r = await db.functions.invoke("logins", { body }); return r.error ? { error: r.error.message } : r.data; }
+db.auth.getSession().then(r => { if (!r.data.session) location.replace("./"); });
+const done = [];
+async function run(action, emp_code, email) {
+  const r = await call({ action, emp_code, email });
+  const row = [emp_code, r.name || "", r.email || email, r.password || "", r.error || "OK"];
+  done.push(row);
+  const tr = $("rows").insertRow();
+  row.forEach(v => tr.insertCell().textContent = v);
+  $("dl").hidden = false;
+}
+$("one").onsubmit = async e => {
+  e.preventDefault();
+  const a = e.submitter.value, code = $("code").value.trim(), email = $("email").value.trim();
+  if (a === "create" && !email) { $("msg").textContent = "Enter the email."; return; }
+  if (a === "reset" && !confirm("Reset the password for employee " + code + "?")) return;
+  await run(a, code, email);
+};
+$("file").onchange = async e => {
+  const lines = (await e.target.files[0].text()).replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim())
+    .map(l => l.split(",").map(v => v.replace(/"/g, "").trim()));
+  e.target.value = "";
+  const head = (lines.shift() || []).map(h => h.toLowerCase()), c = head.indexOf("emp_code"), m = head.indexOf("email");
+  if (c < 0 || m < 0) { $("msg").textContent = "The first row must be emp_code,email"; return; }
+  if (!confirm("Create " + lines.length + " logins?")) return;
+  for (let i = 0; i < lines.length; i++) {
+    $("msg").textContent = "Working " + (i + 1) + " of " + lines.length + ". Do not close this page.";
+    await run("create", lines[i][c], lines[i][m]);
+  }
+  $("msg").textContent = "Finished. Download the password list now; it is not saved anywhere.";
+};
+$("dl").onclick = () => {
+  const text = [["emp_code", "name", "email", "temporary_password", "result"], ...done].map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(",")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\uFEFF" + text], { type: "text/csv" }));
+  a.download = "temporary_passwords.csv";
+  a.click();
+};
+</script></body></html>
