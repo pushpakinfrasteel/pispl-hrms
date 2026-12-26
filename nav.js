@@ -25,4 +25,45 @@
   nav.innerHTML = '<b>PISPL HRMS</b>' + pages.map(([u, t]) => `<a href="${u}" class="${u === here ? 'on' : ''}">${t}</a>`).join('');
   document.head.append(style);
   document.body.prepend(nav);
+
+  // Show only the buttons this person's role allows. The database rules still protect the data.
+  const link = u => nav.querySelector(`a[href="${u}"]`);
+  const staffOnly = ['attendance.html', 'index.html', 'logins.html'];
+  staffOnly.forEach(u => link(u).style.display = 'none');
+  const URL_ = 'https://gyeimlwyfcqtukkwbjtf.supabase.co', KEY = 'sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL';
+  const TOKEN = 'sb-gyeimlwyfcqtukkwbjtf-auth-token';
+  const session = () => { try { return JSON.parse(localStorage.getItem(TOKEN)); } catch { return null; } };
+  const out = document.createElement('button');
+  out.textContent = 'Sign out';
+  out.style.marginLeft = 'auto';
+  out.onclick = async () => {
+    const s = session();
+    try { await fetch(URL_ + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + s.access_token } }); } catch {}
+    localStorage.removeItem(TOKEN);
+    location.replace('./');
+  };
+  nav.append(out);
+
+  let seen = null, busy = false;
+  async function roles() {
+    const s = session();
+    out.hidden = !s;
+    if (!s) { seen = null; staffOnly.forEach(u => link(u).style.display = 'none'); return; }
+    if (busy || seen === s.user.id) return;
+    busy = true;
+    try {
+      const r = await fetch(URL_ + '/rest/v1/user_roles?select=role&user_id=eq.' + s.user.id, { headers: { apikey: KEY, Authorization: 'Bearer ' + s.access_token } });
+      if (r.ok) {
+        const list = (await r.json()).map(x => x.role);
+        const has = (...a) => a.some(x => list.includes(x));
+        const allow = { 'attendance.html': has('hr', 'md', 'admin'), 'index.html': has('hr', 'md', 'admin'), 'logins.html': has('hr', 'admin') };
+        staffOnly.forEach(u => link(u).style.display = allow[u] ? '' : 'none');
+        seen = s.user.id;
+        if (here in allow && !allow[here] && !s.user.app_metadata?.must_change) location.replace('dashboard.html');
+      }
+    } catch {}
+    busy = false;
+  }
+  roles();
+  setInterval(roles, 700);
 })();
