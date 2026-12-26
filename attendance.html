@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PISPL HRMS - Attendance</title>
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--ink:#17212b;--mut:#5d6b78;--line:#d5dce2;--acc:#1f5f8b;--bad:#b3261e;--warn:#8a5a00;--good:#1e6b3a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#10171d;--card:#18222b;--ink:#e6edf3;--mut:#93a3b1;--line:#2b3a46;--acc:#5aa9dc;--bad:#ff8a80;--warn:#e8b45a;--good:#7fd19b;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:1000px;margin:0 auto;padding:20px 16px}
+a{color:var(--acc)}
+h1{font-size:22px;margin:8px 0}
+.bar{display:flex;flex-wrap:wrap;gap:10px}
+input,button{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+#search{flex:1;min-width:180px}
+button{border-color:var(--acc);color:var(--acc);cursor:pointer}
+p{color:var(--mut)}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:700px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{color:var(--mut)}
+.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+</style>
+</head>
+<body>
+<main>
+  <a href="./">Back to employees</a>
+  <h1>Daily attendance</h1>
+  <div class="bar">
+    <input id="date" type="date" aria-label="Date">
+    <input id="search" type="search" placeholder="Search name, code or status" aria-label="Search">
+    <button id="exp" type="button">Export CSV</button>
+  </div>
+  <p id="info" role="status">Loading…</p>
+  <div class="wrap">
+    <table>
+      <thead><tr><th>Code</th><th>Name</th><th>In</th><th>Out</th><th>Duration</th><th>Late by</th><th>Status</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// Publishable key only. Never put a secret key in this file.
+const db = supabase.createClient('https://gyeimlwyfcqtukkwbjtf.supabase.co', 'sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL');
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const START = 9 * 60 + 30;   // earlier arrivals count from 9:30
+const NEED = 9 * 60;         // required stay
+const VERY_SHORT = 270;      // under 4.5 hours: HR decides
+const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const hm = m => m == null ? '' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0');
+let list = [], employees = [], run = 0;
+
+function judge(emp, times, date) {
+  const sunday = new Date(date + 'T00:00:00Z').getUTCDay() === 0;
+  const isToday = date === today();
+  const r = { code: emp.emp_code, name: emp.full_name, in: null, out: null, dur: null, late: null };
+  if (!times.length) {
+    if (sunday) return { ...r, status: 'Weekly off' };
+    if (!/^\d+$/.test(emp.emp_code)) return { ...r, status: 'No machine ID', tone: 'warn' };
+    return { ...r, status: isToday ? 'Not in yet' : 'Absent', tone: 'bad' };
+  }
+  r.in = times[0];
+  const last = times[times.length - 1];
+  if (last - r.in >= 5) { r.out = last; r.dur = last - r.in; }   // repeat touches are not an out-punch
+  if (sunday) return { ...r, status: 'Worked on weekly off' };
+  const counted = Math.max(r.in, START);
+  const leaveAt = counted + NEED;
+  if (r.in > START) r.late = r.in - START;
+  const nowMin = (Date.now() - Date.parse(date + 'T00:00:00+05:30')) / 60000;
+  const worked = r.out == null ? null : r.out - counted;
+  if (worked != null && Math.floor(r.out) >= Math.floor(leaveAt)) return { ...r, status: 'Full day', tone: 'good' };
+  if (isToday && nowMin < leaveAt) return { ...r, status: 'Working, leave after ' + hm(leaveAt) };
+  if (worked == null) return { ...r, status: 'Missing punch', tone: 'warn' };
+  if (worked < VERY_SHORT) return { ...r, status: 'Very short, HR to check', tone: 'bad' };
+  return { ...r, status: 'Half day', tone: 'warn' };
+}
+
+async function all(query) {      // Supabase returns at most 1000 rows per request
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await query().range(from, from + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) return out;
+  }
+}
+
+async function load() {
+  const date = $('date').value;
+  if (!date) return;
+  const mine = ++run;
+  $('info').textContent = 'Loading…';
+  list = []; $('rows').innerHTML = '';
+  try {
+    const start = Date.parse(date + 'T00:00:00+05:30');
+    const punches = await all(() => db.from('punches').select('emp_code,punched_at')
+      .gte('punched_at', new Date(start).toISOString())
+      .lt('punched_at', new Date(start + 864e5).toISOString())
+      .order('punched_at').order('emp_code'));
+    if (mine !== run) return;
+    const by = {};
+    punches.forEach(p => (by[p.emp_code] ||= []).push((Date.parse(p.punched_at) - start) / 60000));
+    list = employees.filter(e => e.status === 'active' || by[e.emp_code])
+      .map(e => judge(e, by[e.emp_code] || [], date))
+      .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+    draw();
+  } catch (e) {
+    $('info').textContent = 'Couldn’t load attendance: ' + e.message;
+  }
+}
+
+const shown = () => {
+  const q = $('search').value.trim().toLowerCase();
+  return list.filter(x => (x.code + ' ' + x.name + ' ' + x.status).toLowerCase().includes(q));
+};
+
+function draw() {
+  const f = shown();
+  const present = list.filter(x => x.in != null).length;
+  $('info').textContent = present + ' punched in, ' + (list.length - present) + ' with no punch.';
+  $('rows').innerHTML = f.map(x => `<tr><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${hm(x.in)}</td><td>${hm(x.out)}</td>
+    <td>${hm(x.dur)}</td><td>${hm(x.late)}</td><td class="${x.tone || ''}">${esc(x.status)}</td></tr>`).join('');
+}
+
+$('exp').onclick = () => {
+  const cell = v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+  const lines = [['Code', 'Name', 'InTime', 'OutTime', 'Duration', 'Late By', 'Status']]
+    .concat(shown().map(x => [x.code, x.name, hm(x.in), hm(x.out), hm(x.dur), hm(x.late), x.status]));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.map(l => l.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
+  a.download = 'attendance_' + $('date').value + '.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+(async () => {
+  const { data } = await db.auth.getSession();
+  if (!data.session) { location.replace('./'); return; }
+  const r = await db.from('user_roles').select('role');
+  if (!r.data || !r.data.some(x => ['hr', 'md', 'admin'].includes(x.role))) {
+    $('info').textContent = 'Attendance is available to HR, MD and Admin only.'; return;
+  }
+  try {
+    employees = await all(() => db.from('employees').select('emp_code,full_name,status').order('emp_code'));
+  } catch (e) { $('info').textContent = 'Couldn’t load employees: ' + e.message; return; }
+  $('date').value = $('date').max = today();
+  $('date').onchange = load;
+  $('search').oninput = draw;
+  load();
+})();
+</script>
+</body>
+</html>
