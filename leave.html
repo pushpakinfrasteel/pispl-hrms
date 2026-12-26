@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PISPL HRMS - Leave</title>
+<style>
+:root{--bg:#f3f5f7;--card:#fff;--ink:#17212b;--line:#d5dce2;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#10171d;--card:#18222b;--ink:#e6edf3;--line:#2b3a46;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+main{margin:0 auto}
+form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:grid;gap:4px}
+input,select,button{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.wrap{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;min-width:640px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main>
+  <h2>Apply for leave</h2>
+  <form id="f">
+    <label>From<input id="from" type="date" required></label>
+    <label>To<input id="to" type="date" required></label>
+    <label>Type<select id="type"><option>Casual</option><option>Sick</option><option>Unpaid</option></select></label>
+    <label style="flex:1">Reason<input id="reason" required></label>
+    <button>Apply</button>
+  </form>
+  <p id="msg" role="status"></p>
+  <h2>Leave requests</h2>
+  <div class="wrap"><table><thead><tr><th>Employee</th><th>From</th><th>To</th><th>Type</th><th>Reason</th><th>Status</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div>
+</main>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient('https://gyeimlwyfcqtukkwbjtf.supabase.co', 'sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL');
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dmy = d => d.split('-').reverse().join('-');
+let me = null, staff = false;
+
+async function refresh() {
+  const { data, error } = await db.from('leave_requests').select('*,employees(full_name,manager_id)').order('created_at', { ascending: false });
+  if (error) { $('msg').textContent = 'Couldn’t load requests: ' + error.message; return; }
+  $('rows').innerHTML = data.map(x => {
+    const can = x.status === 'pending' && x.emp_id !== me && (staff || x.employees?.manager_id === me);
+    return `<tr><td>${esc(x.employees?.full_name)}</td><td>${dmy(x.from_date)}</td><td>${dmy(x.to_date)}</td><td>${x.leave_type}</td><td>${esc(x.reason)}</td><td>${x.status}</td>
+      <td>${can ? `<button data-id="${x.id}" data-s="approved">Approve</button> <button data-id="${x.id}" data-s="rejected">Reject</button>` : ''}</td></tr>`;
+  }).join('') || '<tr><td colspan="7">No leave requests yet.</td></tr>';
+}
+
+$('f').onsubmit = async e => {
+  e.preventDefault();
+  if ($('to').value < $('from').value) { $('msg').textContent = 'The To date is before the From date.'; return; }
+  const { error } = await db.from('leave_requests').insert({ emp_id: me, from_date: $('from').value, to_date: $('to').value, leave_type: $('type').value, reason: $('reason').value.trim() });
+  $('msg').textContent = error ? 'Couldn’t apply: ' + error.message : 'Leave request sent for approval.';
+  if (!error) { $('f').reset(); refresh(); }
+};
+
+$('rows').onclick = async e => {
+  const b = e.target.closest('button[data-id]');
+  if (!b) return;
+  const { error } = await db.from('leave_requests').update({ status: b.dataset.s }).eq('id', b.dataset.id);
+  $('msg').textContent = error ? 'Couldn’t save: ' + error.message : 'Request ' + b.dataset.s + '.';
+  refresh();
+};
+
+(async () => {
+  const { data } = await db.auth.getSession();
+  if (!data.session) { location.replace('./'); return; }
+  const r = await db.from('user_roles').select('role');
+  staff = (r.data || []).some(x => ['hr', 'md', 'admin'].includes(x.role));
+  const emp = await db.from('employees').select('id').eq('user_id', data.session.user.id).limit(1);
+  me = emp.data?.[0]?.id || null;
+  if (!me) $('f').hidden = true;
+  refresh();
+})();
+</script>
+</body>
+</html>

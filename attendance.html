@@ -25,7 +25,7 @@ th{color:var(--mut)}
 </head>
 <body>
 <main>
-  <a href="./">Back to employees</a>
+  
   <h1>Daily attendance</h1>
   <div class="bar">
     <input id="date" type="date" aria-label="Date">
@@ -41,6 +41,7 @@ th{color:var(--mut)}
   </div>
 </main>
 
+<script src="nav.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 // Publishable key only. Never put a secret key in this file.
@@ -52,6 +53,7 @@ const START = 9 * 60 + 30;   // earlier arrivals count from 9:30
 const NEED = 9 * 60;         // required stay
 const VERY_SHORT = 270;      // under 4.5 hours: HR decides
 const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const clock = m => m == null ? '' : String(Math.floor(m / 60) % 12 || 12).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0') + (Math.floor(m / 60) % 24 < 12 ? ' AM' : ' PM');
 const hm = m => m == null ? '' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0');
 let list = [], employees = [], run = 0;
 
@@ -74,7 +76,7 @@ function judge(emp, times, date) {
   const nowMin = (Date.now() - Date.parse(date + 'T00:00:00+05:30')) / 60000;
   const worked = r.out == null ? null : r.out - counted;
   if (worked != null && Math.floor(r.out) >= Math.floor(leaveAt)) return { ...r, status: 'Full day', tone: 'good' };
-  if (isToday && nowMin < leaveAt) return { ...r, status: 'Working, leave after ' + hm(leaveAt) };
+  if (isToday && nowMin < leaveAt) return { ...r, status: 'Working, leave after ' + clock(leaveAt) };
   if (worked == null) return { ...r, status: 'Missing punch', tone: 'warn' };
   if (worked < VERY_SHORT) return { ...r, status: 'Very short, HR to check', tone: 'bad' };
   return { ...r, status: 'Half day', tone: 'warn' };
@@ -123,14 +125,14 @@ function draw() {
   const f = shown();
   const present = list.filter(x => x.in != null).length;
   $('info').textContent = present + ' punched in, ' + (list.length - present) + ' with no punch.';
-  $('rows').innerHTML = f.map(x => `<tr><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${hm(x.in)}</td><td>${hm(x.out)}</td>
+  $('rows').innerHTML = f.map(x => `<tr><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${clock(x.in)}</td><td>${clock(x.out)}</td>
     <td>${hm(x.dur)}</td><td>${hm(x.late)}</td><td class="${x.tone || ''}">${esc(x.status)}</td></tr>`).join('');
 }
 
 $('exp').onclick = () => {
   const cell = v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
   const lines = [['Code', 'Name', 'InTime', 'OutTime', 'Duration', 'Late By', 'Status']]
-    .concat(shown().map(x => [x.code, x.name, hm(x.in), hm(x.out), hm(x.dur), hm(x.late), x.status]));
+    .concat(shown().map(x => [x.code, x.name, clock(x.in), clock(x.out), hm(x.dur), hm(x.late), x.status]));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.map(l => l.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
   a.download = 'attendance_' + $('date').value + '.csv';

@@ -31,11 +31,17 @@ th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);font-
 .hbar{display:grid;grid-template-columns:120px 1fr 48px;gap:8px;align-items:center;font-size:13px;margin:5px 0}
 .hbar div{height:10px;background:var(--line);border-radius:5px;overflow:hidden}
 .hbar i{display:block;height:100%;background:var(--acc)}
+.big{flex-basis:100%}
+.chart{display:flex;gap:6px;height:280px;align-items:stretch;overflow-x:auto;position:relative}
+.col{flex:1;min-width:30px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;font-size:11px;color:var(--mut)}
+.plot{height:230px;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;background:linear-gradient(to top,transparent calc(81.8% - 1px),var(--mut) 81.8%,transparent calc(81.8% + 1px))}
+.plot i{width:70%;max-width:34px;border-radius:6px 6px 0 0;min-height:3px}
+.today{font-weight:700;color:var(--ink)}
 </style>
 </head>
 <body>
 <main>
-  <nav><a href="./">Employees</a><a id="attLink" href="attendance.html" hidden>Attendance</a></nav>
+  <span id="attLink" hidden></span>
   <h1 id="hello">Dashboard</h1>
   <p id="msg" role="status">Loading…</p>
 
@@ -54,6 +60,7 @@ th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);font-
   </section>
 </main>
 
+<script src="nav.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 // Publishable key only. Never put a secret key in this file.
@@ -62,6 +69,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const day = d => new Date(d).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const mins = t => Math.floor((Date.parse(t) - Date.parse(day(t) + 'T00:00:00+05:30')) / 60000);
+const clock = m => m == null ? '' : String(Math.floor(m / 60) % 12 || 12).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0') + (Math.floor(m / 60) % 24 < 12 ? ' AM' : ' PM');
 const hm = m => m == null ? '' : String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(Math.floor(m % 60)).padStart(2, '0');
 const stat = (n, label) => `<div><b>${esc(n)}</b>${esc(label)}</div>`;
 const today = day(Date.now());
@@ -82,12 +90,13 @@ function myCharts(days) {
   const now = (Date.now() - Date.parse(today + 'T00:00:00+05:30')) / 60000;
   const done = t.in == null ? 0 : Math.max(0, Math.min(540, (t.out && t.status !== 'Working' ? t.out : now) - Math.max(t.in, 570)));
   const count = s => days.filter(x => x.status === s).length;
-  const bars = days.slice().reverse().map(x =>
-    `<i title="${x.date.slice(8)}: ${hm(x.dur) || x.status}" style="height:${Math.min(100, (x.dur || 0) / 7.2)}%;background:${colour(x.status)}"></i>`).join('');
+  const bars = days.slice().reverse().map(x => `<div class="col${x.date === today ? ' today' : ''}" title="${x.status}">
+    <div class="plot">${x.dur ? (x.dur / 60).toFixed(1) : ''}<i style="height:${Math.min(90, (x.dur || 0) / 660 * 100)}%;background:${x.status === 'Weekly off' ? 'var(--line)' : colour(x.status)}"></i></div>
+    ${+x.date.slice(8)}<br>${new Date(x.date + 'T00:00:00Z').toLocaleDateString('en-IN', { weekday: 'short', timeZone: 'UTC' })}</div>`).join('');
   $('myCharts').innerHTML =
     panel('Today’s 9 hours', donut([[Math.round(done / 5.4), 'var(--acc)', '%']], hm(done), 'completed'))
     + panel('This month', donut([[count('Full day'), 'var(--g)', 'Full'], [count('Half day'), 'var(--a)', 'Half'], [count('Absent'), 'var(--r)', 'Absent']], count('Full day'), 'full days'))
-    + panel('Hours each day (dashed line is 9 hours)', `<div class="cols">${bars}<u></u></div>`);
+    + `<div class="panel big"><h3>Hours each day. Line = 9 hours. Green full, orange half, red absent or missing</h3><div class="chart">${bars}</div></div>`;
   // The ring needs a fixed total of 100%
   const ring = $('myCharts').querySelector('.donut');
   ring.style.background = `conic-gradient(var(--acc) ${done / 5.4}%,var(--line) 0)`;
@@ -139,9 +148,9 @@ async function mine(emp) {
   }
   const t = days[0] || {};
   const count = s => days.filter(x => x.status === s).length;
-  $('myStats').innerHTML = stat(hm(t.in) || '-', 'In today') + stat(hm(t.leave) || '-', 'Leave after')
+  $('myStats').innerHTML = stat(clock(t.in) || '-', 'In today') + stat(clock(t.leave) || '-', 'Leave after')
     + stat(count('Full day'), 'Full days') + stat(count('Half day'), 'Half days') + stat(count('Absent'), 'Absent');
-  $('myRows').innerHTML = days.map(x => `<tr><td>${x.date.split('-').reverse().join('-')}</td><td>${hm(x.in)}</td><td>${hm(x.out)}</td><td>${hm(x.dur)}</td><td>${x.status}</td></tr>`).join('');
+  $('myRows').innerHTML = days.map(x => `<tr><td>${x.date.split('-').reverse().join('-')}</td><td>${clock(x.in)}</td><td>${clock(x.out)}</td><td>${hm(x.dur)}</td><td>${x.status}</td></tr>`).join('');
   myCharts(days);
   $('me').hidden = false;
 }
@@ -159,7 +168,7 @@ async function company() {
   const inCount = emps.filter(e => first[e.emp_code] != null).length;
   $('teamStats').innerHTML = stat(emps.length, 'Active') + stat(inCount, 'Punched in') + stat(emps.length - inCount, 'Not in')
     + stat(list.filter(e => e.in != null).length, 'Came after 10:15');
-  $('teamRows').innerHTML = list.map(e => `<tr><td>${esc(e.emp_code)}</td><td>${esc(e.full_name)}</td><td>${hm(e.in)}</td><td>${e.in == null ? 'Not in' : 'After 10:15'}</td></tr>`).join('');
+  $('teamRows').innerHTML = list.map(e => `<tr><td>${esc(e.emp_code)}</td><td>${esc(e.full_name)}</td><td>${clock(e.in)}</td><td>${e.in == null ? 'Not in' : 'After 10:15'}</td></tr>`).join('');
   teamCharts(emps, first);
   $('team').hidden = false;
 }
