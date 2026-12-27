@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PISPL HRMS - Former Employees</title>
+<style>body{margin:0;font:15px/1.5 "Segoe UI",system-ui,sans-serif}main{margin:0 auto;padding:20px}input,select,button{font:inherit;padding:7px 10px;margin:3px}
+.wrap{overflow-x:auto;background:#fff;border:1px solid #d8e6df;border-radius:8px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 12px;border-bottom:1px solid #d8e6df}</style></head>
+<body><main>
+<h2>Former Employees</h2>
+<form id="f" hidden><select id="emp" required></select>
+<select id="type"><option>Resigned</option><option>Terminated</option><option>Absconded</option><option>Other</option></select>
+<label>Last working day <input id="day" type="date" required></label>
+<input id="note" placeholder="Note (optional)"><button>Mark as exited</button></form>
+<p id="msg" role="status"></p>
+<input id="search" type="search" placeholder="Search name, ID or type">
+<div class="wrap"><table><thead><tr><th>ID</th><th>Name</th><th>Exit type</th><th>Last working day</th><th>Note</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div>
+</main>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient("https://gyeimlwyfcqtukkwbjtf.supabase.co", "sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let emps = [], exits = [], edit = false;
+
+function draw() {
+  const q = $("search").value.trim().toLowerCase();
+  const list = emps.filter(e => e.status === "left").map(e => ({ e, x: exits.find(x => x.emp_id === e.id) || {} }))
+    .filter(r => (r.e.emp_code + " " + r.e.full_name + " " + (r.x.exit_type || "")).toLowerCase().includes(q));
+  $("rows").innerHTML = list.map(({ e, x }) => `<tr><td>${esc(e.emp_code)}</td><td>${esc(e.full_name)}</td><td>${esc(x.exit_type || "Not recorded")}</td>
+    <td>${esc((e.date_of_leaving || "").split("-").reverse().join("-"))}</td><td>${esc(x.note)}</td>
+    <td>${edit ? `<button data-a="fill" data-id="${e.id}">Edit</button> <button data-a="rejoin" data-id="${e.id}">Rejoined</button>` : ""}</td></tr>`).join("") || '<tr><td colspan="6">No former employees to show.</td></tr>';
+}
+function options() {
+  $("emp").innerHTML = '<option value="">Select employee</option>' + [...emps].sort((a, b) => a.full_name.localeCompare(b.full_name))
+    .map(e => `<option value="${e.id}">${esc(e.full_name)} (${esc(e.emp_code)})${e.status === "left" ? " - left" : ""}</option>`).join("");
+}
+async function load() {
+  const [e, x] = await Promise.all([db.from("employees").select("id,emp_code,full_name,status,date_of_leaving"), db.from("exit_records").select("*")]);
+  if (e.error || x.error) { $("msg").textContent = (e.error || x.error).message; return; }
+  emps = e.data; exits = x.data; options(); draw();
+}
+$("search").oninput = draw;
+$("f").onsubmit = async ev => {
+  ev.preventDefault();
+  const id = $("emp").value, name = $("emp").selectedOptions[0].textContent;
+  if (!confirm("Mark " + name + " as " + $("type").value + "? Their sign-in will be blocked.")) return;
+  let r = await db.from("exit_records").upsert({ emp_id: id, exit_type: $("type").value, note: $("note").value.trim() || null });
+  if (!r.error) r = await db.from("employees").update({ status: "left", date_of_leaving: $("day").value }).eq("id", id);
+  $("msg").textContent = r.error ? "Couldn’t save: " + r.error.message : "Saved.";
+  if (!r.error) { $("f").reset(); load(); }
+};
+$("rows").onclick = async ev => {
+  const b = ev.target.closest("button[data-a]");
+  if (!b) return;
+  const e = emps.find(x => x.id === b.dataset.id), x = exits.find(x => x.emp_id === e.id) || {};
+  if (b.dataset.a === "fill") { $("emp").value = e.id; $("type").value = x.exit_type || "Resigned"; $("day").value = e.date_of_leaving || ""; $("note").value = x.note || ""; scrollTo(0, 0); return; }
+  if (!confirm("Make " + e.full_name + " active again?")) return;
+  const r = await db.from("employees").update({ status: "active", date_of_leaving: null }).eq("id", e.id);
+  $("msg").textContent = r.error ? "Couldn’t save: " + r.error.message : "Saved.";
+  load();
+};
+(async () => {
+  const { data } = await db.auth.getSession();
+  if (!data.session) { location.replace("./"); return; }
+  const r = await db.from("user_roles").select("role").eq("user_id", data.session.user.id);
+  edit = (r.data || []).some(x => ["hr", "admin"].includes(x.role));
+  $("f").hidden = !edit;
+  load();
+})();
+</script></body></html>
