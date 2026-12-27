@@ -11,8 +11,8 @@
   }, 500);
   const style = document.createElement('style');
   style.textContent = 'main{max-width:100%!important;padding:20px 24px!important}'
-    + 'body{background:#f4f8f6!important;color:#17241e!important;box-sizing:border-box}body.side{padding-left:220px!important}'
-    + '#topnav{position:fixed;top:0;bottom:0;left:0;width:220px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:18px 12px;background:#0e3b2e;z-index:5}'
+    + 'body{background:#f4f8f6!important;color:#17241e!important;box-sizing:border-box}body.side{padding-left:188px!important}'
+    + '#topnav{position:fixed;top:0;bottom:0;left:0;width:188px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:18px 12px;background:#0e3b2e;z-index:5}'
     + '#topnav b{color:#fff;font-size:19px;padding:0 10px 10px}'
     + '#topnav small{color:#8fc7ae;font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.08em;padding:12px 10px 2px}'
     + '#topnav a{color:#e4f3ec;text-decoration:none;font-weight:600;padding:9px 12px;border-radius:8px}'
@@ -43,6 +43,21 @@
     });
   };
   setInterval(tidy, 400);
+  // Compact sizes for computers, and a fold-out menu for phones
+  style.textContent += 'body{font-size:13.5px!important;line-height:1.45!important}h1{font-size:19px!important}h2{font-size:17px!important;margin:14px 0 8px}h3{font-size:14px}'
+    + 'main{padding:12px 16px!important}input,select,button{font-size:13px!important;box-sizing:border-box;max-width:100%}button{padding:6px 12px!important}input,select{padding:6px 9px!important}'
+    + 'th,td{padding:6px 10px!important}.stats b{font-size:19px!important}.stats div{padding:8px 14px!important;min-width:110px!important}'
+    + '#topnav{padding:12px 8px;gap:1px}#topnav b{font-size:16px}#topnav a{padding:7px 10px}#topnav small{padding:8px 10px 1px}#topnav .burger{display:none}.bar{flex-wrap:wrap}'
+    + '@media (max-width:760px){main{padding:10px!important}'
+    + '#topnav{flex-direction:column;flex-wrap:nowrap;padding:8px 10px;position:sticky;top:0;max-height:100vh}'
+    + '#topnav b{padding:6px 0}#topnav .burger{display:block;position:absolute;right:10px;top:8px;margin:0}'
+    + '#topnav:not(.open) a,#topnav:not(.open) button:not(.burger){display:none}#topnav a{padding:11px 10px}#topnav button:not(.burger){margin:8px 0 0}'
+    + 'input,select{font-size:16px!important}form input:not([type=checkbox]),form select,.bar input{width:100%}label{display:block}'
+    + 'main table{display:block;overflow-x:auto;white-space:nowrap}.wrap table{min-width:0!important}.stats div{flex:1}.panel{min-width:100%!important}}';
+  const burger = document.createElement('button');
+  burger.type = 'button'; burger.className = 'burger'; burger.textContent = '☰ Menu';
+  burger.onclick = () => nav.classList.toggle('open');
+  nav.querySelector('b').after(burger);
   document.head.append(style);
   document.body.prepend(nav);
   tidy();
