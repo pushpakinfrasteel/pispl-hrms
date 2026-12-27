@@ -40,6 +40,7 @@ input[readonly]{opacity:.6;cursor:not-allowed}
 #impErr{color:var(--bad);padding-left:18px;max-height:30vh;overflow:auto}
 tbody tr.click{cursor:pointer}
 tbody tr.click:hover{background:var(--bg)}
+#signOut{display:none} header strong{visibility:hidden}
 </style>
 </head>
 <body>
@@ -81,7 +82,7 @@ tbody tr.click:hover{background:var(--bg)}
     <p id="listMsg" class="msg" role="status"></p>
     <div class="wrap">
       <table>
-        <thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Status</th></tr></thead>
+        <thead><tr><th>Code</th><th>Name</th><th>Reports to</th><th>Department</th><th>Designation</th><th>Status</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
     </div>
@@ -218,6 +219,7 @@ function draw() {
   $('count').textContent = f.length + ' of ' + rows.length + ' employees' + (canEdit() ? '. Click a row to edit.' : '');
   $('rows').innerHTML = f.length ? f.map(x => `<tr class="${canEdit() ? 'click' : ''}" data-id="${esc(x.id)}">
       <td>${esc(x.emp_code)}</td>
+      <td>${esc(rows.find(m => m.id === x.manager_id)?.full_name || '')}</td>
       <td>${esc(x.full_name)}${x.is_test ? ' <span class="tag">test</span>' : ''}</td>
       <td>${esc(x.departments ? x.departments.name : '')}</td>
       <td>${esc(x.designation || '')}</td>
