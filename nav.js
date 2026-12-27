@@ -1,7 +1,7 @@
 // Shared button bar and full-width layout for every HRMS page
 (() => {
   const here = location.pathname.split('/').pop() || 'index.html';
-  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['index.html', '👥 Employees'], ['logins.html', '🔑 Logins'], ['password.html', '🔒 Password']];
+  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['salary.html', '💰 Salary'], ['index.html', '👥 Employees'], ['logins.html', '🔑 Logins'], ['password.html', '🔒 Password']];
   // A temporary password must be changed before using any page
   if (here !== 'password.html') setInterval(() => {
     try {
@@ -44,10 +44,33 @@
   };
   nav.append(out);
 
+  // Forgot password: emails a link that opens the Password page
+  const form = document.getElementById('loginForm');
+  if (form) {
+    const f = document.createElement('a'), note = document.createElement('p');
+    f.href = '#'; f.textContent = 'Forgot password?';
+    f.style.cssText = 'display:block;text-align:center;margin-top:12px';
+    note.setAttribute('role', 'status');
+    form.append(f, note);
+    f.onclick = async e => {
+      e.preventDefault();
+      const email = form.querySelector('#email').value.trim();
+      if (!email) { note.textContent = 'Type your email above first.'; return; }
+      note.textContent = 'Sending…';
+      const back = encodeURIComponent(new URL('password.html', location.href).href);
+      try {
+        const r = await fetch(URL_ + '/auth/v1/recover?redirect_to=' + back, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+        note.textContent = r.ok ? 'If this email has a login, a reset link has been sent. Check your inbox and spam.'
+          : r.status === 429 ? 'Too many requests. Please try again later.' : 'The email could not be sent. Please ask HR or Admin to reset it.';
+      } catch { note.textContent = 'No connection. Please try again.'; }
+    };
+  }
+
   let seen = null, busy = false;
   async function roles() {
     const s = session();
     out.hidden = !s;
+    nav.querySelectorAll('a').forEach(x => x.style.visibility = s ? '' : 'hidden');
     if (!s) { seen = null; staffOnly.forEach(u => link(u).style.display = 'none'); return; }
     if (busy || seen === s.user.id) return;
     busy = true;
