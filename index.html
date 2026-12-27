@@ -219,8 +219,8 @@ function draw() {
   $('count').textContent = f.length + ' of ' + rows.length + ' employees' + (canEdit() ? '. Click a row to edit.' : '');
   $('rows').innerHTML = f.length ? f.map(x => `<tr class="${canEdit() ? 'click' : ''}" data-id="${esc(x.id)}">
       <td>${esc(x.emp_code)}</td>
-      <td>${esc(rows.find(m => m.id === x.manager_id)?.full_name || '')}</td>
       <td>${esc(x.full_name)}${x.is_test ? ' <span class="tag">test</span>' : ''}</td>
+      <td>${esc(rows.find(m => m.id === x.manager_id)?.full_name || '')}</td>
       <td>${esc(x.departments ? x.departments.name : '')}</td>
       <td>${esc(x.designation || '')}</td>
       <td>${x.status === 'active' ? 'Active' : 'Left'}</td></tr>`).join('')
