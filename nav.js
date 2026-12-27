@@ -1,7 +1,7 @@
 // Shared button bar and full-width layout for every HRMS page
 (() => {
   const here = location.pathname.split('/').pop() || 'index.html';
-  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['salary.html', '💰 Salary'], ['index.html', '👥 Employees'], ['logins.html', '🔑 Logins'], ['password.html', '🔒 Password']];
+  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['salary.html', '💰 Salary'], ['index.html', '👥 Employees'], ['former.html', '🚪 Former Employees'], ['logins.html', '🔑 Logins'], ['password.html', '🔒 Password']];
   // A temporary password must be changed before using any page
   if (here !== 'password.html') setInterval(() => {
     try {
@@ -11,31 +11,51 @@
   }, 500);
   const style = document.createElement('style');
   style.textContent = 'main{max-width:100%!important;padding:20px 24px!important}'
-    + 'body{background:#faf8f5!important}'
-    + '#topnav{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:0 24px;background:#fff;border-bottom:2px solid #b8934a;box-shadow:0 1px 6px #0001}'
-    + '#topnav b{color:#6e1215;font-size:18px;margin-right:24px}'
-    + '#topnav a{color:#4a3b3b;text-decoration:none;font-weight:700;padding:14px 16px;border-bottom:3px solid transparent}'
-    + '#topnav a:hover{color:#6e1215}#topnav a.on{color:#6e1215;border-bottom-color:#6e1215}'
-    + 'button{background:#fff!important;color:#6e1215!important;border:1px solid #b8934a!important;border-radius:6px!important;font-weight:700!important}'
-    + 'button:hover{background:#f7f0e1!important}'
-    + ':root{--acc:#6e1215!important;--accink:#fff!important;color-scheme:light!important;--bg:#faf8f5!important;--card:#fff!important;--ink:#241c1c!important;--mut:#6f6262!important;--line:#e6ded2!important}'
-    + 'body{color:#241c1c!important}h1,h2{color:#6e1215}';
+    + 'body{background:#f4f8f6!important;color:#17241e!important;box-sizing:border-box}body.side{padding-left:220px!important}'
+    + '#topnav{position:fixed;top:0;bottom:0;left:0;width:220px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:18px 12px;background:#0e3b2e;z-index:5}'
+    + '#topnav b{color:#fff;font-size:19px;padding:0 10px 10px}'
+    + '#topnav small{color:#8fc7ae;font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.08em;padding:12px 10px 2px}'
+    + '#topnav a{color:#e4f3ec;text-decoration:none;font-weight:600;padding:9px 12px;border-radius:8px}'
+    + '#topnav a:hover{background:#17563f}#topnav a.on{background:#2e9e6b;color:#fff}'
+    + '#topnav button{margin-top:auto;padding:9px}'
+    + 'button{background:#fff!important;color:#0f6b4f!important;border:1px solid #2e9e6b!important;border-radius:6px!important;font-weight:700!important}'
+    + 'button:hover{background:#e8f5ef!important}#loginForm a{color:#0f6b4f}'
+    + ':root{--acc:#0f6b4f!important;--accink:#fff!important;color-scheme:light!important;--bg:#f4f8f6!important;--card:#fff!important;--ink:#17241e!important;--mut:#5c6e65!important;--line:#d8e6df!important}'
+    + 'h1,h2{color:#0f6b4f}'
+    + '@media (max-width:760px){body.side{padding-left:0!important}#topnav{position:static;width:auto;flex-direction:row;flex-wrap:wrap;padding:10px}#topnav small{display:none}#topnav button{margin:0 0 0 auto}}';
   const nav = document.createElement('nav');
   nav.id = 'topnav';
   nav.innerHTML = '<b>PISPL HRMS</b>' + pages.map(([u, t]) => `<a href="${u}" class="${u === here ? 'on' : ''}">${t}</a>`).join('');
+  // Group headings in the side menu; a heading hides when none of its pages are allowed
+  [['attendance.html', 'Time'], ['salary.html', 'Payroll'], ['index.html', 'People'], ['password.html', 'Account']].forEach(([u, t]) => {
+    const h = document.createElement('small');
+    h.textContent = t; h.dataset.for = t;
+    nav.querySelector(`a[href="${u}"]`).before(h);
+  });
+  const tidy = () => {
+    const signedIn = !!localStorage.getItem('sb-gyeimlwyfcqtukkwbjtf-auth-token');
+    document.body.classList.toggle('side', signedIn);
+    nav.style.display = signedIn ? '' : 'none';
+    nav.querySelectorAll('small').forEach(h => {
+      let x = h.nextElementSibling, any = false;
+      while (x && x.tagName === 'A') { if (x.style.display !== 'none') any = true; x = x.nextElementSibling; }
+      h.style.display = any ? '' : 'none';
+    });
+  };
+  setInterval(tidy, 400);
   document.head.append(style);
   document.body.prepend(nav);
+  tidy();
 
   // Show only the buttons this person's role allows. The database rules still protect the data.
   const link = u => nav.querySelector(`a[href="${u}"]`);
-  const staffOnly = ['attendance.html', 'index.html', 'logins.html'];
+  const staffOnly = ['attendance.html', 'index.html', 'former.html', 'logins.html'];
   staffOnly.forEach(u => link(u).style.display = 'none');
   const URL_ = 'https://gyeimlwyfcqtukkwbjtf.supabase.co', KEY = 'sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL';
   const TOKEN = 'sb-gyeimlwyfcqtukkwbjtf-auth-token';
   const session = () => { try { return JSON.parse(localStorage.getItem(TOKEN)); } catch { return null; } };
   const out = document.createElement('button');
   out.textContent = 'Sign out';
-  out.style.marginLeft = 'auto';
   out.onclick = async () => {
     const s = session();
     try { await fetch(URL_ + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + s.access_token } }); } catch {}
@@ -66,6 +86,24 @@
     };
   }
 
+  // Short instructions for Admin and HR on each page
+  const HELP = {
+    'index.html': ['Add: click Add employee. The code must be the machine User ID.', 'Edit: click a row, change the details, then Save employee. Set Reports to here.', 'Many at once: Export CSV, correct it in Excel, then Import CSV.', 'When someone leaves, use Former Employees.'],
+    'attendance.html': ['Pick a date to see in and out times. Search by name, ID or status.', 'Export CSV downloads what is shown. Times come from the machine and cannot be edited.'],
+    'leave.html': ['Decide: choose the leave type, write a reason for Hold or Reject, then click the button.', 'Add holidays in Holiday list. Fill missing gender and joining date at the bottom.'],
+    'salary.html': ['Select the employee, enter monthly gross, check the figures, then Save structure.', 'To update, select the same employee, change and save again.'],
+    'former.html': ['Select the employee, exit type and last working day, then Mark as exited. Their sign-in is blocked.', 'Edit corrects a record. Rejoined makes the person active again.', 'Never give a former employee’s ID to someone new.']
+  };
+  function help() {
+    const main = document.querySelector('main');
+    if (!HELP[here] || !main || document.getElementById('help')) return;
+    const d = document.createElement('details');
+    d.id = 'help';
+    d.style.cssText = 'background:#fff;border:1px solid #d8e6df;border-left:4px solid #2e9e6b;border-radius:8px;padding:8px 14px;margin-bottom:12px;max-width:760px';
+    d.innerHTML = '<summary><b>How to use this page</b></summary><ul>' + HELP[here].map(t => `<li>${t}</li>`).join('') + '</ul>';
+    main.prepend(d);
+  }
+
   let seen = null, busy = false;
   async function roles() {
     const s = session();
@@ -79,7 +117,8 @@
       if (r.ok) {
         const list = (await r.json()).map(x => x.role);
         const has = (...a) => a.some(x => list.includes(x));
-        const allow = { 'attendance.html': has('hr', 'md', 'admin'), 'index.html': has('hr', 'md', 'admin'), 'logins.html': has('hr', 'admin') };
+        const allow = { 'attendance.html': has('hr', 'md', 'admin'), 'index.html': has('hr', 'md', 'admin'), 'former.html': has('hr', 'md', 'admin'), 'logins.html': has('hr', 'admin') };
+        if (has('hr', 'admin')) help();
         staffOnly.forEach(u => link(u).style.display = allow[u] ? '' : 'none');
         seen = s.user.id;
         if (here in allow && !allow[here] && !s.user.app_metadata?.must_change) location.replace('dashboard.html');
