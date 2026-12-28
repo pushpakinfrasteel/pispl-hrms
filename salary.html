@@ -8,14 +8,14 @@ table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 10px
 <body><main>
 <h2>Salary and PF structure (monthly)</h2>
 <form id="f" hidden>
-<p><label>Employee <select id="emp" required></select></label><label>Gross ₹ <input id="gross" type="number" min="1" required></label>
-<label>Basic % of gross <input id="basic_pct" type="number" value="50" min="1" max="100"></label><label>HRA % of basic <input id="hra_pct" type="number" value="40" min="0" max="100"></label></p>
+<p><label>Employee <select id="emp" required></select></label><label>Monthly CTC ₹ <input id="gross" type="number" min="1" required></label>
+<label>Basic % of CTC <input id="basic_pct" type="number" value="50" min="1" max="100"></label><label>HRA % of basic <input id="hra_pct" type="number" value="40" min="0" max="100"></label></p>
 <p><label><input id="pf" type="checkbox" checked> PF applies</label><label><input id="pf_full" type="checkbox"> PF on full basic (above ₹25,000)</label><label><input id="esi" type="checkbox" checked> ESI applies if eligible</label><button>Save structure</button></p>
 </form>
 <p id="msg" role="status"></p>
 <div class="cards" id="out"></div>
 <section id="listBox" hidden><h2>Saved structures</h2><button id="dl">Export CSV</button>
-<table><thead><tr><th>ID</th><th>Name</th><th>Gross</th><th>Deductions</th><th>Take home</th><th>Employer cost</th></tr></thead><tbody id="rows"></tbody></table></section>
+<table><thead><tr><th>ID</th><th>Name</th><th>CTC</th><th>Deductions</th><th>In hand</th><th>Company cost</th></tr></thead><tbody id="rows"></tbody></table></section>
 </main>
 <script src="nav.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -28,16 +28,17 @@ const rs = n => "₹" + n.toLocaleString("en-IN");
 let emps = [], saved = [], edit = false;
 
 function calc(s, gender) {
-  const gross = Number(s.gross), basic = Math.round(gross * s.basic_pct / 100);
-  const hra = Math.min(gross - basic, Math.round(basic * s.hra_pct / 100)), special = gross - basic - hra;
+  // Company policy: the monthly figure is CTC, and both PF shares come out of it
+  const ctc = Number(s.gross), basic = Math.round(ctc * s.basic_pct / 100);
   const base = s.pf_full ? basic : Math.min(basic, PF_CEIL);
-  const pf = s.pf ? Math.round(base * PF_RATE) : 0;
-  const eps = s.pf ? Math.round(Math.min(basic, PF_CEIL) * EPS_RATE) : 0;
+  const pf = s.pf ? Math.round(base * PF_RATE) : 0, pfEr = pf;
+  const hra = Math.max(0, Math.min(ctc - basic, Math.round(basic * s.hra_pct / 100))), special = ctc - basic - hra;
+  const gross = ctc - pfEr;
   const onEsi = s.esi && gross <= ESI_CEIL;
   const esi = onEsi ? Math.ceil(gross * ESI_EMP) : 0, esiEr = onEsi ? Math.ceil(gross * ESI_ER) : 0;
   const pt = gender === "female" ? (gross > 25000 ? 200 : 0) : gender === "male" ? (gross > 10000 ? 200 : gross > 7500 ? 175 : 0) : null;
-  const ded = pf + esi + (pt || 0);
-  return { gross, basic, hra, special, pf, eps, epf: pf - eps, esi, esiEr, pt, ded, net: gross - ded, cost: gross + pf + esiEr };
+  const ded = pfEr + pf + esi + (pt || 0);
+  return { ctc, basic, hra, special, pf, pfEr, esi, esiEr, pt, ded, net: ctc - ded, cost: ctc + esiEr };
 }
 const box = (title, rows) => `<div class="card"><h3>${title}</h3><table>${rows.map(r => `<tr><td>${r[0]}</td><td class="n">${r[1]}</td></tr>`).join("")}</table></div>`;
 function show() {
@@ -45,12 +46,11 @@ function show() {
   const s = edit ? { gross: $("gross").value, basic_pct: $("basic_pct").value, hra_pct: $("hra_pct").value, pf: $("pf").checked, pf_full: $("pf_full").checked, esi: $("esi").checked } : saved[0];
   if (!s || !(s.gross > 0)) { $("out").innerHTML = ""; return; }
   const c = calc(s, (edit ? e : emps[0])?.gender);
-  $("out").innerHTML = box("Earnings", [["Basic", rs(c.basic)], ["HRA", rs(c.hra)], ["Special allowance", rs(c.special)], ["<b>Gross</b>", "<b>" + rs(c.gross) + "</b>"]])
-    + box("Deductions", [["PF (employee)", rs(c.pf)], ["ESI (employee)", rs(c.esi)], ["Professional tax", c.pt === null ? "Gender missing" : rs(c.pt) + (c.pt === 200 ? " (Feb ₹300)" : "")], ["<b>Take home</b>", "<b>" + rs(c.net) + "</b>"]])
-    + box("Employer pays extra", [["Pension (EPS)", rs(c.eps)], ["PF (EPF share)", rs(c.epf)], ["ESI (employer)", rs(c.esiEr)], ["<b>Total cost</b>", "<b>" + rs(c.cost) + "</b>"]]);
+  $("out").innerHTML = box("Monthly CTC", [["Basic", rs(c.basic)], ["HRA", rs(c.hra)], ["Special allowance", rs(c.special)], ["<b>CTC</b>", "<b>" + rs(c.ctc) + "</b>"]])
+    + box("From CTC to in hand", [["PF (company share, part of CTC)", rs(c.pfEr)], ["PF (employee share)", rs(c.pf)], ["ESI (employee)", rs(c.esi)], ["Professional tax", c.pt === null ? "Gender missing" : rs(c.pt) + (c.pt === 200 ? " (Feb ₹300)" : "")], ["<b>In hand</b>", "<b>" + rs(c.net) + "</b>"]]);
 }
 function list() {
-  return saved.map(s => { const e = emps.find(x => x.id === s.emp_id) || {}, c = calc(s, e.gender); return [e.emp_code, e.full_name, c.gross, c.ded, c.net, c.cost]; });
+  return saved.map(s => { const e = emps.find(x => x.id === s.emp_id) || {}, c = calc(s, e.gender); return [e.emp_code, e.full_name, c.ctc, c.ded, c.net, c.cost]; });
 }
 async function load() {
   const [e, s] = await Promise.all([db.from("employees").select("id,emp_code,full_name,gender,status,user_id").order("full_name"), db.from("salary_structures").select("*")]);
@@ -76,7 +76,7 @@ $("f").onsubmit = async e => {
   if (!error) load();
 };
 $("dl").onclick = () => {
-  const text = [["emp_code", "name", "gross", "deductions", "take_home", "employer_cost"], ...list()].map(r => r.map(v => '"' + String(v ?? "").replace(/"/g, '""') + '"').join(",")).join("\r\n");
+  const text = [["emp_code", "name", "ctc", "deductions", "in_hand", "company_cost"], ...list()].map(r => r.map(v => '"' + String(v ?? "").replace(/"/g, '""') + '"').join(",")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\uFEFF" + text], { type: "text/csv" }));
   a.download = "salary_structures.csv";

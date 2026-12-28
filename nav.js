@@ -72,6 +72,8 @@
     l.style.cssText = 'display:block;font-weight:400;margin:6px 0';
     l.append(c, ' Show password'); p.after(l);
   }), 0);
+  // Faint logo watermark behind the page content
+  style.textContent += 'body::after{content:"";position:fixed;inset:0;background:url(logo.png) center/min(60vmin,460px) no-repeat;opacity:.06;pointer-events:none;z-index:4}body.side::after{left:188px}@media (max-width:760px){body.side::after{left:0}}';
   document.head.append(style);
   document.body.prepend(nav);
   tidy();
