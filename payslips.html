@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PISPL HRMS - Payslips</title>
+<style>body{margin:0;font:14px/1.5 "Segoe UI",system-ui,sans-serif}main{margin:0 auto;padding:20px}input,button{font:inherit;padding:6px 9px}
+.wrap{overflow-x:auto;background:#fff;border:1px solid #dde3ec;border-radius:8px;margin-top:10px}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #dde3ec}
+td input{width:78px}#slip{background:#fff;border:1px solid #999;border-radius:8px;padding:20px;max-width:640px;margin-top:16px}#slip img{width:150px}
+@media print{#topnav,#signout-top,#help,body::after,main>*:not(#slip),#slip button{display:none!important}body.side{padding-left:0!important}}</style></head>
+<body><main>
+<section id="staff" hidden><h2>Prepare payslips</h2>
+<label>Salary month <input id="month" type="month"></label> <button id="prep">Prepare / refresh drafts</button> <button id="rel">Release all drafts</button> <button id="csv">Export CSV</button>
+<p id="info"></p>
+<div class="wrap"><table><thead><tr><th>Name</th><th>Unpaid days</th><th>Incentive</th><th>Bonus</th><th>Reimburse</th><th>Advance</th><th>Other cut</th><th>In hand</th><th>Check</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<p id="msg" role="status"></p>
+<h2>My payslips</h2><div id="mine"></div>
+<div id="slip" hidden></div>
+</main>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient("https://gyeimlwyfcqtukkwbjtf.supabase.co", "sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const rs = n => "₹" + Math.round(n || 0).toLocaleString("en-IN");
+const EXTRA = ["incentive", "bonus", "reimb", "advance", "other"];
+let emps = [], slips = [], me = null;
+const say = t => $("msg").textContent = t;
+async function all(q) { const out = []; for (let f = 0; ; f += 1000) { const r = await q().range(f, f + 999); if (r.error) throw r.error; out.push(...r.data); if (r.data.length < 1000) return out; } }
+
+function cycleDays(m) {          // 21st of previous month to 20th of salary month
+  const [y, mo] = m.split("-").map(Number), out = [];
+  for (let t = Date.UTC(y, mo - 2, 21); t <= Date.UTC(y, mo - 1, 20); t += 864e5) out.push(new Date(t).toISOString().slice(0, 10));
+  return out;
+}
+// Company rule: monthly figure is CTC and both PF shares come out of it
+function money(x, cycle) {
+  const s = x.s, earned = Math.round(s.ctc * (x.days - x.unpaid) / x.days), basic = Math.round(earned * s.basic_pct / 100);
+  const pf = s.pf ? Math.round((s.pf_full ? basic : Math.min(basic, 25000)) * .12) : 0, pfEr = pf;
+  const hra = Math.max(0, Math.min(earned - basic, Math.round(basic * s.hra_pct / 100))), gross = earned - pfEr;
+  const fullBasic = s.ctc * s.basic_pct / 100, fullPf = s.pf ? Math.round((s.pf_full ? fullBasic : Math.min(fullBasic, 25000)) * .12) : 0;
+  const esi = s.esi && s.ctc - fullPf <= 21000 ? Math.ceil(gross * .0075) : 0;
+  let pt = x.gender === "female" ? (gross > 25000 ? 200 : 0) : x.gender === "male" ? (gross > 10000 ? 200 : gross > 7500 ? 175 : 0) : 0;
+  if (pt === 200 && cycle.endsWith("-02")) pt = 300;
+  const net = earned - pfEr - pf - esi - pt + x.incentive + x.bonus + x.reimb - x.advance - x.other;
+  return { ...x, earned, basic, hra, special: earned - basic - hra, pfEr, pf, gross, esi, pt, net };
+}
+async function prepare() {
+  const m = $("month").value, days = cycleDays(m), from = days[0], to = days[days.length - 1];
+  say("Working…");
+  const [st, hol, lv, lt, punches] = await Promise.all([
+    all(() => db.from("salary_structures").select("*").order("emp_id")), all(() => db.from("holidays").select("day").order("day")),
+    all(() => db.from("leave_requests").select("*").eq("status", "approved").lte("from_date", to).gte("to_date", from).order("id")),
+    all(() => db.from("leave_types").select("name,paid").order("name")),
+    all(() => db.from("punches").select("emp_code,punched_at").gte("punched_at", from + "T00:00:00+05:30").lte("punched_at", to + "T23:59:59+05:30").order("punched_at").order("emp_code"))]);
+  const by = {}, holidays = new Set(hol.map(h => h.day)), today = new Date(Date.now() + 198e5).toISOString().slice(0, 10);
+  punches.forEach(p => { const t = new Date(Date.parse(p.punched_at) + 198e5).toISOString(); (by[p.emp_code + t.slice(0, 10)] ||= []).push(+t.slice(11, 13) * 60 + +t.slice(14, 16)); });
+  const rows = [];
+  for (const s of st) {
+    const e = emps.find(x => x.id === s.emp_id), old = slips.find(x => x.emp_id === s.emp_id && x.cycle === m);
+    if (!e || old?.status === "released") continue;
+    let unpaid = 0, check = 0;
+    for (const day of days) {
+      if ((e.date_of_joining && day < e.date_of_joining) || (e.date_of_leaving && day > e.date_of_leaving)) { unpaid++; continue; }
+      if (day >= today || holidays.has(day) || new Date(day).getUTCDay() === 0 || !/^\d+$/.test(e.emp_code)) continue;
+      const leave = lv.find(l => l.emp_id === e.id && l.from_date <= day && l.to_date >= day);
+      const paid = leave && lt.find(t => t.name === leave.leave_type)?.paid;
+      const t = by[e.emp_code + day] || [], size = leave?.half ? .5 : 1;
+      let miss = 0;
+      if (!t.length) miss = 1;
+      else if (t[t.length - 1] - t[0] < 5) check++;
+      else if (t[t.length - 1] - Math.max(t[0], 570) < 540) miss = .5;
+      if (leave) miss = paid ? Math.max(0, miss - size) : Math.max(miss, size);
+      unpaid += miss;
+    }
+    const x = { days: days.length, unpaid: old?.d.manual ? old.d.unpaid : unpaid, manual: old?.d.manual || false, gender: e.gender,
+      s: { ctc: Number(s.gross), basic_pct: Number(s.basic_pct), hra_pct: Number(s.hra_pct), pf: s.pf, pf_full: s.pf_full, esi: s.esi },
+      check: [check ? check + " single punch" : "", e.gender ? "" : "gender missing"].filter(Boolean).join(", ") };
+    EXTRA.forEach(k => x[k] = old?.d[k] || 0);
+    const d = money(x, m);
+    rows.push({ emp_id: e.id, cycle: m, d, net: d.net });
+  }
+  if (rows.length) { const r = await db.from("payslips").upsert(rows); if (r.error) throw r.error; }
+  await load();
+  say(rows.length ? rows.length + " drafts ready. Check them before release." : "No drafts made. Save salary structures first.");
+}
+const current = () => slips.filter(x => x.cycle === $("month").value).map(x => ({ ...x, e: emps.find(e => e.id === x.emp_id) || {} }));
+function draw() {
+  const m = $("month").value, days = cycleDays(m);
+  $("info").textContent = `Cycle ${days[0]} to ${days[days.length - 1]} (${days.length} days)`;
+  $("rows").innerHTML = current().map(x => {
+    const lock = x.status === "released" ? "disabled" : "";
+    return `<tr data-id="${x.emp_id}"><td>${esc(x.e.full_name)}</td>${["unpaid", ...EXTRA].map(k => `<td><input type="number" min="0" step="0.5" data-k="${k}" value="${x.d[k]}" ${lock}></td>`).join("")}
+      <td><b>${rs(x.net)}</b></td><td>${esc(x.d.check)}</td><td>${x.status} <button data-v="1">View</button></td></tr>`;
+  }).join("");
+}
+function view(x) {
+  const d = x.d, e = emps.find(z => z.id === x.emp_id) || {};
+  const line = (a, b) => `<tr><td>${a}</td><td style="text-align:right">${b}</td></tr>`;
+  $("slip").innerHTML = `<img src="logo.png" alt="Pushpak Infra Steel"><h3>Payslip ${x.cycle}${x.status === "draft" ? " (DRAFT)" : ""}</h3><p>${esc(e.full_name)} (${esc(e.emp_code)})<br>Days paid: ${d.days - d.unpaid} of ${d.days}</p><table>
+  ${line("Basic", rs(d.basic))}${line("HRA", rs(d.hra))}${line("Special allowance", rs(d.special))}${line("<b>CTC earned</b>", "<b>" + rs(d.earned) + "</b>")}
+  ${line("Less: company PF (part of CTC)", rs(d.pfEr))}${line("<b>Gross salary</b>", "<b>" + rs(d.gross) + "</b>")}${line("Less: employee PF", rs(d.pf))}${line("Less: ESI", rs(d.esi))}${line("Less: professional tax", rs(d.pt))}
+  ${line("Add: incentive", rs(d.incentive))}${line("Add: bonus", rs(d.bonus))}${line("Add: reimbursement", rs(d.reimb))}${line("Less: advance", rs(d.advance))}${line("Less: other", rs(d.other))}${line("<b>In hand</b>", "<b>" + rs(x.net) + "</b>")}</table><p><button onclick="print()">Print / Save PDF</button></p>`;
+  $("slip").hidden = false;
+  $("slip").scrollIntoView();
+}
+async function load() {
+  emps = await all(() => db.from("employees").select("id,emp_code,full_name,gender,date_of_joining,date_of_leaving,user_id").order("full_name"));
+  slips = await all(() => db.from("payslips").select("*").order("cycle", { ascending: false }).order("emp_id"));
+  const mine = slips.filter(x => x.emp_id === me && x.status === "released");
+  $("mine").innerHTML = mine.map(x => `<button data-c="${x.cycle}">${x.cycle}</button> `).join("") || "No payslip released yet.";
+  draw();
+}
+const run = f => async e => { try { await f(e); } catch (err) { say("Couldn’t complete: " + err.message); } };
+$("mine").onclick = e => { const c = e.target.dataset.c; if (c) view(slips.find(x => x.cycle === c && x.emp_id === me)); };
+$("month").onchange = () => { $("slip").hidden = true; draw(); };
+$("prep").onclick = run(prepare);
+$("rows").onclick = e => { if (e.target.dataset.v) view(slips.find(x => x.cycle === $("month").value && x.emp_id === e.target.closest("tr").dataset.id)); };
+$("rows").onchange = run(async e => {
+  const x = slips.find(z => z.cycle === $("month").value && z.emp_id === e.target.closest("tr").dataset.id), k = e.target.dataset.k;
+  const d = { ...x.d, [k]: Math.max(0, Number(e.target.value) || 0) };
+  if (k === "unpaid") { d.unpaid = Math.min(d.unpaid, d.days); d.manual = true; }
+  const n = money(d, x.cycle), r = await db.from("payslips").update({ d: n, net: n.net }).eq("emp_id", x.emp_id).eq("cycle", x.cycle);
+  if (r.error) throw r.error;
+  await load();
+});
+$("rel").onclick = run(async () => {
+  const n = current().filter(x => x.status === "draft").length;
+  if (!n || !confirm(`Release ${n} payslips for ${$("month").value}? They cannot be changed afterwards.`)) return;
+  const r = await db.from("payslips").update({ status: "released", released_at: new Date().toISOString() }).eq("cycle", $("month").value).eq("status", "draft");
+  if (r.error) throw r.error;
+  await load(); say(n + " payslips released.");
+});
+$("csv").onclick = () => {
+  const text = [["emp_code", "name", "unpaid_days", "in_hand", "status"], ...current().map(x => [x.e.emp_code, x.e.full_name, x.d.unpaid, x.net, x.status])].map(r => r.map(v => '"' + String(v ?? "").replace(/"/g, '""') + '"').join(",")).join("\r\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\uFEFF" + text], { type: "text/csv" })); a.download = "payslips_" + $("month").value + ".csv"; a.click();
+};
+run(async () => {
+  const { data } = await db.auth.getSession();
+  if (!data.session) { location.replace("./"); return; }
+  const r = await db.from("user_roles").select("role").eq("user_id", data.session.user.id);
+  const own = await db.from("employees").select("id").eq("user_id", data.session.user.id).limit(1);
+  me = own.data?.[0]?.id;
+  $("month").value = new Date().toISOString().slice(0, 7);
+  $("staff").hidden = !(r.data || []).some(x => ["admin", "accounts"].includes(x.role));
+  await load();
+})();
+</script></body></html>

@@ -1,7 +1,7 @@
 // Shared button bar and full-width layout for every HRMS page
 (() => {
   const here = location.pathname.split('/').pop() || 'index.html';
-  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['salary.html', '💰 Salary'], ['index.html', '👥 Employees'], ['former.html', '🚪 Former Employees'], ['logins.html', '🔑 Logins'], ['password.html', '🔒 Password']];
+  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['salary.html', '💰 Salary'], ['payslips.html', '🧾 Payslips'], ['index.html', '👥 Employees'], ['former.html', '🚪 Former Employees'], ['logins.html', '🔑 Logins'], ['password.html', '🔒 Password']];
   // A temporary password must be changed before using any page
   if (here !== 'password.html') setInterval(() => {
     try {
@@ -74,6 +74,9 @@
   }), 0);
   // Faint logo watermark behind the page content
   style.textContent += 'body::after{content:"";position:fixed;inset:0;background:url(logo.png) center/min(60vmin,460px) no-repeat;opacity:.06;pointer-events:none;z-index:4}body.side::after{left:188px}@media (max-width:760px){body.side::after{left:0}}';
+  // Light blue menu (Excel "Blue, Accent 5, Lighter 80%") with a large logo
+  style.textContent += '#topnav{background:#ddebf7;border-right:1px solid #bdd7ee}#topnav b,#topnav a{color:#14213d}#topnav small{color:#3f6491}#topnav a:hover{background:#c6ddf1}#topnav a.on{background:#14508c;color:#fff}'
+    + '#topnav img{width:100%!important;box-sizing:border-box;flex:none;padding:6px}@media (max-width:760px){#topnav img{width:140px!important}}';
   document.head.append(style);
   document.body.prepend(nav);
   tidy();
