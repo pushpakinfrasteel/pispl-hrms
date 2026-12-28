@@ -77,7 +77,7 @@
   // Light blue menu (Excel "Blue, Accent 5, Lighter 80%") with a large logo
   style.textContent += '#topnav{background:#ddebf7;border-right:1px solid #bdd7ee}#topnav b,#topnav a{color:#14213d}#topnav small{color:#3f6491}#topnav a:hover{background:#c6ddf1}#topnav a.on{background:#14508c;color:#fff}'
     + '#topnav img{width:100%!important;box-sizing:border-box;flex:none;padding:6px}@media (max-width:760px){#topnav img{width:140px!important}}';
-  style.textContent += 'body.side main{padding-left:28px!important;padding-right:28px!important}@media (max-width:760px){body.side main{padding-left:14px!important;padding-right:14px!important}#signout-top{top:150px!important}#topnav .burger{top:150px!important}}';
+  style.textContent += 'body.side main{padding-left:28px!important;padding-right:28px!important}@media (max-width:760px){body.side main{padding-left:14px!important;padding-right:14px!important}#signout-top{top:14px!important;right:12px!important}#topnav .burger{top:150px!important}}';
   document.head.append(style);
   document.body.prepend(nav);
   tidy();

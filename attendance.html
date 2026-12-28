@@ -58,6 +58,10 @@ function adjust(r, date, leaves, sp) {
     const full = r.out != null && r.out - r.in >= sp.min_hours * 60;
     return { ...r, status: full ? 'Full day' : 'Absent', tone: full ? 'good' : 'bad' };
   }
+  if (sp && date <= sp.till && r.in != null && !off) {
+    const leave = r.in + sp.min_hours * 60, t = m => (Math.floor(m / 60) % 12 || 12) + ':' + String(Math.floor(m % 60)).padStart(2, '0') + (m < 720 ? ' AM' : ' PM');
+    return { ...r, leave, status: r.status.startsWith('Working,') ? 'Working, leave after ' + t(leave) : r.status };
+  }
   return r;
 }
 const START = 9 * 60 + 30;   // earlier arrivals count from 9:30

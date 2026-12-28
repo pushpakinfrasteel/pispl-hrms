@@ -39,6 +39,10 @@ th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}
     <h2>Upload current leave balances</h2>
     <p>CSV headings: <b>emp_code,balance</b>. Leave taken up to the date below must already be deducted.</p>
     <label>Balance as on <input id="asof" type="date"></label> <input id="obfile" type="file" accept=".csv">
+    <h2>Special working hours</h2>
+    <p>For approved early leaving. A day with at least these hours is a full day; less is a full day off.</p>
+    <form id="sf"><label>Employee<select id="semp" required></select></label><label>Minimum hours<input id="shrs" type="number" step="0.25" min="1" max="9" value="4.5" required></label><label>Valid till<input id="still" type="date" required></label><button>Save</button></form>
+    <div class="cards" id="specials"></div>
     <h2>Holiday list</h2>
     <form id="hf"><label>Date<input id="hday" type="date" required></label><label>Name<input id="hname" required></label><button>Add holiday</button></form>
     <div class="cards" id="hols"></div>
@@ -119,6 +123,10 @@ async function refresh() {
   const ob = await db.from('leave_opening').select('*');
   if (!ok(ob)) return;
   opening = ob.data;
+  const sh = await db.from('special_hours').select('*');
+  if (!ok(sh)) return;
+  $('semp').innerHTML = '<option value="">Select</option>' + people.filter(p => p.status === 'active').map(p => `<option value="${p.id}">${esc(p.full_name)} (${esc(p.emp_code)})</option>`).join('');
+  $('specials').innerHTML = sh.data.map(x => `<div>${esc(people.find(p => p.id === x.emp_id)?.full_name)}: ${x.min_hours} hours, till ${dmy(x.till)} <button data-sp="${x.emp_id}">Cancel</button></div>`).join('');
   const mine = pool(me);
   $('bal').innerHTML = `<div>Monthly leave (CL, SL, Medical)<br><b>${mine ?? 'HR must add your gender and joining date'}</b></div>`
     + types.filter(x => !x.pooled && x.yearly_days != null).map(x => `<div>${esc(x.name)}<br><b>${left(me, x.name)}</b> of ${x.yearly_days}</div>`).join('');
@@ -177,6 +185,14 @@ $('obfile').onchange = async e => {
   });
   if (!confirm(`Save ${rows.length} balances as on ${dmy(asof)}? ${bad.length} rows will be skipped.`)) return;
   if (ok(await db.from('leave_opening').upsert(rows))) { $('msg').textContent = 'Saved ' + rows.length + '.' + (bad.length ? ' Skipped: ' + bad.join(', ') : ''); refresh(); }
+};
+$('sf').onsubmit = async e => {
+  e.preventDefault();
+  if (ok(await db.from('special_hours').upsert({ emp_id: $('semp').value, min_hours: Number($('shrs').value), till: $('still').value }))) { $('sf').reset(); $('msg').textContent = 'Saved.'; refresh(); }
+};
+$('specials').onclick = async e => {
+  const id = e.target.dataset.sp;
+  if (id && confirm('Cancel this arrangement?') && ok(await db.from('special_hours').delete().eq('emp_id', id))) refresh();
 };
 $('miss').onchange = async e => {
   const i = e.target;
