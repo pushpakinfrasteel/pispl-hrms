@@ -58,6 +58,20 @@
   burger.type = 'button'; burger.className = 'burger'; burger.textContent = '☰ Menu';
   burger.onclick = () => nav.classList.toggle('open');
   nav.querySelector('b').after(burger);
+  style.textContent += '@media (max-width:760px){.bar input[type=search]{flex:1 0 100%}}#topnav img,.logo{background:#fff;border-radius:8px;padding:4px;display:block;margin:0 auto 6px;width:110px}@media (max-width:760px){#topnav img{width:64px;margin:0}}';
+  // Company logo (logo.png in the repository) on the menu and the sign-in card
+  const logo = () => { const i = new Image(); i.src = 'logo.png'; i.alt = 'Pushpak Infra Steel'; i.onerror = () => i.remove(); return i; };
+  nav.prepend(logo());
+  const card = document.querySelector('#login .card');
+  if (card) { const i = logo(); i.className = 'logo'; card.prepend(i); }
+  // Show password
+  setTimeout(() => document.querySelectorAll('input[type=password]').forEach(p => {
+    const l = document.createElement('label'), c = document.createElement('input');
+    c.type = 'checkbox'; c.style.width = 'auto';
+    c.onchange = () => p.type = c.checked ? 'text' : 'password';
+    l.style.cssText = 'display:block;font-weight:400;margin:6px 0';
+    l.append(c, ' Show password'); p.after(l);
+  }), 0);
   document.head.append(style);
   document.body.prepend(nav);
   tidy();
@@ -77,7 +91,11 @@
     localStorage.removeItem(TOKEN);
     location.replace('./');
   };
-  nav.append(out);
+  // Sign out sits at the top right of every page
+  out.id = 'signout-top';
+  style.textContent += '#signout-top{position:fixed;top:8px;right:14px;z-index:20}body.side main{padding-top:46px!important}body.side header{padding-right:120px}'
+    + '@media (max-width:760px){#signout-top{right:100px;top:10px}body.side main{padding-top:10px!important}body.side header{padding-right:12px}}';
+  document.body.append(out);
 
   // Forgot password: emails a link that opens the Password page
   const form = document.getElementById('loginForm');
