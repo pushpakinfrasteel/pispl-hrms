@@ -77,6 +77,7 @@
   // Light blue menu (Excel "Blue, Accent 5, Lighter 80%") with a large logo
   style.textContent += '#topnav{background:#ddebf7;border-right:1px solid #bdd7ee}#topnav b,#topnav a{color:#14213d}#topnav small{color:#3f6491}#topnav a:hover{background:#c6ddf1}#topnav a.on{background:#14508c;color:#fff}'
     + '#topnav img{width:100%!important;box-sizing:border-box;flex:none;padding:6px}@media (max-width:760px){#topnav img{width:140px!important}}';
+  style.textContent += 'body.side main{padding-left:28px!important;padding-right:28px!important}@media (max-width:760px){body.side main{padding-left:14px!important;padding-right:14px!important}#signout-top{top:150px!important}#topnav .burger{top:150px!important}}';
   document.head.append(style);
   document.body.prepend(nav);
   tidy();
@@ -126,6 +127,7 @@
 
   // Short instructions for Admin and HR on each page
   const HELP = {
+    'payslips.html': ['First, once: save each person’s monthly CTC on the Salary page, and add holidays on the Leave page.', '1. Choose the salary month. December means 21 November to 20 December.', '2. Click Prepare / refresh drafts. Employees cannot see drafts.', '3. Check Unpaid days and the Check column. Type any incentive, bonus, reimbursement or advance.', '4. Click View to check a slip.', '5. After salary is paid, click Release all drafts. Released slips cannot be changed.'],
     'index.html': ['Add: click Add employee. The code must be the machine User ID.', 'Edit: click a row, change the details, then Save employee. Set Reports to here.', 'Many at once: Export CSV, correct it in Excel, then Import CSV.', 'When someone leaves, use Former Employees.'],
     'attendance.html': ['Pick a date to see in and out times. Search by name, ID or status.', 'Export CSV downloads what is shown. Times come from the machine and cannot be edited.'],
     'leave.html': ['Decide: choose the leave type, write a reason for Hold or Reject, then click the button.', 'Add holidays in Holiday list. Fill missing gender and joining date at the bottom.'],
@@ -156,7 +158,7 @@
         const list = (await r.json()).map(x => x.role);
         const has = (...a) => a.some(x => list.includes(x));
         const allow = { 'attendance.html': has('hr', 'md', 'admin'), 'index.html': has('hr', 'md', 'admin'), 'former.html': has('hr', 'md', 'admin'), 'logins.html': has('hr', 'admin') };
-        if (has('hr', 'admin')) help();
+        if (has('hr', 'admin', 'accounts')) help();
         staffOnly.forEach(u => link(u).style.display = allow[u] ? '' : 'none');
         seen = s.user.id;
         if (here in allow && !allow[here] && !s.user.app_metadata?.must_change) location.replace('dashboard.html');

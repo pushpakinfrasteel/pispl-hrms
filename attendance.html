@@ -50,6 +50,16 @@ const $ = id => document.getElementById(id);
 const HOL = new Set();
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+function adjust(r, date, leaves, sp) {
+  const off = r.status === 'Weekly off' || r.status === 'Holiday';
+  const l = leaves.find(x => x.from_date <= date && x.to_date >= date);
+  if (l && !off) return { ...r, late: null, status: l.half ? 'Half day leave' : 'On leave', tone: '' };
+  if (sp && date <= sp.till && date < today() && r.in != null && !off) {
+    const full = r.out != null && r.out - r.in >= sp.min_hours * 60;
+    return { ...r, status: full ? 'Full day' : 'Absent', tone: full ? 'good' : 'bad' };
+  }
+  return r;
+}
 const START = 9 * 60 + 30;   // earlier arrivals count from 9:30
 const NEED = 9 * 60;         // required stay
 const VERY_SHORT = 270;      // under 4.5 hours: HR decides
@@ -70,11 +80,11 @@ function judge(emp, times, date) {
   }
   r.in = times[0];
   const last = times[times.length - 1];
-  if (last - r.in >= 5) { r.out = last; r.dur = last - r.in; }   // repeat touches are not an out-punch
+  if (last - r.in >= 60) { r.out = last; r.dur = last - r.in; }   // repeat touches are not an out-punch
   if (sunday) return { ...r, status: holiday ? 'Worked on holiday' : 'Worked on weekly off' };
   const counted = Math.max(r.in, START);
   const leaveAt = counted + NEED;
-  if (r.in > START) r.late = r.in - START;
+  if (r.in > 600) r.late = r.in - 600;
   const nowMin = (Date.now() - Date.parse(date + 'T00:00:00+05:30')) / 60000;
   const worked = r.out == null ? null : r.out - counted;
   if (worked != null && Math.floor(r.out) >= Math.floor(leaveAt)) return { ...r, status: 'Full day', tone: 'good' };
@@ -106,11 +116,17 @@ async function load() {
       .gte('punched_at', new Date(start).toISOString())
       .lt('punched_at', new Date(start + 864e5).toISOString())
       .order('punched_at').order('emp_code'));
+    const lv = (await db.from('leave_requests').select('emp_id,from_date,to_date,half').eq('status', 'approved').lte('from_date', date).gte('to_date', date)).data || [];
+    const sp = (await db.from('special_hours').select('*')).data || [];
     if (mine !== run) return;
     const by = {};
     punches.forEach(p => (by[p.emp_code] ||= []).push(Math.floor((Date.parse(p.punched_at) - start) / 60000)));
     list = employees.filter(e => e.status === 'active' || by[e.emp_code])
-      .map(e => judge(e, by[e.emp_code] || [], date))
+      .map(e => {
+        const r = adjust(judge(e, by[e.emp_code] || [], date), date, lv.filter(x => x.emp_id === e.id), sp.find(x => x.emp_id === e.id));
+        if (date === today() && r.in != null) r.dur = Math.max(0, (r.out != null && !r.status.startsWith('Working') ? r.out : (Date.now() - start) / 60000) - r.in);
+        return r;
+      })
       .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
     draw();
   } catch (e) {
@@ -151,7 +167,7 @@ $('exp').onclick = () => {
     $('info').textContent = 'Attendance is available to HR, MD and Admin only.'; return;
   }
   try {
-    employees = await all(() => db.from('employees').select('emp_code,full_name,status').order('emp_code'));
+    employees = await all(() => db.from('employees').select('id,emp_code,full_name,status').order('emp_code'));
   } catch (e) { $('info').textContent = 'Couldn’t load employees: ' + e.message; return; }
   $('date').value = $('date').max = today();
   $('date').onchange = load;
