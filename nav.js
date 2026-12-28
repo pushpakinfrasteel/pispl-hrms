@@ -11,17 +11,17 @@
   }, 500);
   const style = document.createElement('style');
   style.textContent = 'main{max-width:100%!important;padding:20px 24px!important}'
-    + 'body{background:#f4f8f6!important;color:#17241e!important;box-sizing:border-box}body.side{padding-left:188px!important}'
-    + '#topnav{position:fixed;top:0;bottom:0;left:0;width:188px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:18px 12px;background:#0e3b2e;z-index:5}'
+    + 'body{background:#f5f7fa!important;color:#1c2533!important;box-sizing:border-box}body.side{padding-left:188px!important}'
+    + '#topnav{position:fixed;top:0;bottom:0;left:0;width:188px;overflow:auto;display:flex;flex-direction:column;gap:4px;padding:18px 12px;background:#14213d;z-index:5}'
     + '#topnav b{color:#fff;font-size:19px;padding:0 10px 10px}'
-    + '#topnav small{color:#8fc7ae;font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.08em;padding:12px 10px 2px}'
-    + '#topnav a{color:#e4f3ec;text-decoration:none;font-weight:600;padding:9px 12px;border-radius:8px}'
-    + '#topnav a:hover{background:#17563f}#topnav a.on{background:#2e9e6b;color:#fff}'
+    + '#topnav small{color:#93b4de;font-weight:700;text-transform:uppercase;font-size:11px;letter-spacing:.08em;padding:12px 10px 2px}'
+    + '#topnav a{color:#e3ebf6;text-decoration:none;font-weight:600;padding:9px 12px;border-radius:8px}'
+    + '#topnav a:hover{background:#22355e}#topnav a.on{background:#1a73c9;color:#fff}'
     + '#topnav button{margin-top:auto;padding:9px}'
-    + 'button{background:#fff!important;color:#0f6b4f!important;border:1px solid #2e9e6b!important;border-radius:6px!important;font-weight:700!important}'
-    + 'button:hover{background:#e8f5ef!important}#loginForm a{color:#0f6b4f}'
-    + ':root{--acc:#0f6b4f!important;--accink:#fff!important;color-scheme:light!important;--bg:#f4f8f6!important;--card:#fff!important;--ink:#17241e!important;--mut:#5c6e65!important;--line:#d8e6df!important}'
-    + 'h1,h2{color:#0f6b4f}'
+    + 'button{background:#fff!important;color:#14508c!important;border:1px solid #1a73c9!important;border-radius:6px!important;font-weight:700!important}'
+    + 'button:hover{background:#e9f1fb!important}#loginForm a{color:#14508c}'
+    + ':root{--acc:#14508c!important;--accink:#fff!important;color-scheme:light!important;--bg:#f5f7fa!important;--card:#fff!important;--ink:#1c2533!important;--mut:#5d6878!important;--line:#dde3ec!important}'
+    + 'h1,h2{color:#14508c}'
     + '@media (max-width:760px){body.side{padding-left:0!important}#topnav{position:static;width:auto;flex-direction:row;flex-wrap:wrap;padding:10px}#topnav small{display:none}#topnav button{margin:0 0 0 auto}}';
   const nav = document.createElement('nav');
   nav.id = 'topnav';
@@ -134,7 +134,7 @@
     if (!HELP[here] || !main || document.getElementById('help')) return;
     const d = document.createElement('details');
     d.id = 'help';
-    d.style.cssText = 'background:#fff;border:1px solid #d8e6df;border-left:4px solid #2e9e6b;border-radius:8px;padding:8px 14px;margin-bottom:12px;max-width:760px';
+    d.style.cssText = 'background:#fff;border:1px solid #dde3ec;border-left:4px solid #1a73c9;border-radius:8px;padding:8px 14px;margin-bottom:12px;max-width:760px';
     d.innerHTML = '<summary><b>How to use this page</b></summary><ul>' + HELP[here].map(t => `<li>${t}</li>`).join('') + '</ul>';
     main.prepend(d);
   }
