@@ -184,6 +184,7 @@ async function load(user) {
   show('app');
   $('who').textContent = user.email;
   const r = await db.from('user_roles').select('role');
+  .eq('user_id', user.id)
   roles = r.error ? [] : r.data.map(x => x.role);
   $('roles').textContent = roles.length ? roles.map(x => ROLE_NAMES[x] || x).join(', ') : 'Employee';
   $('addBtn').hidden = !canEdit();
