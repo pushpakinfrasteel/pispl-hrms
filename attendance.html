@@ -166,7 +166,7 @@ $('exp').onclick = () => {
   const { data } = await db.auth.getSession();
   ((await db.from('holidays').select('day')).data || []).forEach(h => HOL.add(h.day));
   if (!data.session) { location.replace('./'); return; }
-  const r = await db.from('user_roles').select('role');
+  const r = await db.from('user_roles').select('role').eq('user_id', data.session.user.id);
   if (!r.data || !r.data.some(x => ['hr', 'md', 'admin'].includes(x.role))) {
     $('info').textContent = 'Attendance is available to HR, MD and Admin only.'; return;
   }

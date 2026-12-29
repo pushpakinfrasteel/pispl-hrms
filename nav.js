@@ -1,7 +1,7 @@
 // Shared button bar and full-width layout for every HRMS page
 (() => {
   const here = location.pathname.split('/').pop() || 'index.html';
-  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['salary.html', '💰 Salary'], ['payslips.html', '🧾 Payslips'], ['index.html', '👥 Employees'], ['former.html', '🚪 Former Employees'], ['logins.html', '🔑 Logins'], ['password.html', '🔒 Password']];
+  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['salary.html', '💰 Salary'], ['payslips.html', '🧾 Payslips'], ['index.html', '👥 Employees'], ['former.html', '🚪 Former Employees'], ['logins.html', '🔑 Logins'], ['guide.html', '📘 Guide'], ['password.html', '🔒 Password']];
   // A temporary password must be changed before using any page
   if (here !== 'password.html') setInterval(() => {
     try {
@@ -81,6 +81,28 @@
   style.textContent += 'body,input,select,button,table,#topnav{font-family:Georgia,serif!important}'
     + 'th,td{padding:4px 10px!important}td button{padding:1px 8px!important;font-size:12px!important;margin:0!important}'
     + '#signout-top{background:#7b0f14!important;border-color:#7b0f14!important;color:#fff!important;font-family:Rockwell,Georgia,serif!important;font-weight:700!important}';
+  style.textContent += '#topnav a{white-space:nowrap;font-size:13px}'
+    + '#signout-top{background:#002060!important;border-color:#002060!important;color:#fff!important;font-size:16px!important}'
+    + '@media (min-width:761px){input[type=search]{flex:0 1 360px!important;width:360px!important}}'
+    + 'tr.filters th{padding:2px 6px!important}tr.filters input{width:100%!important;min-width:60px;font-size:12px!important;font-weight:400;padding:2px 6px!important}';
+  // A filter box under every column heading, on every page
+  const cellText = td => [...td.querySelectorAll('input,select')].map(x => x.tagName === 'SELECT' ? x.selectedOptions[0]?.text : x.value).join(' ') || td.textContent;
+  setInterval(() => document.querySelectorAll('main table').forEach(t => {
+    const head = t.tHead, body = t.tBodies[0];
+    if (!head || !body || t.closest('#slip')) return;
+    let row = head.querySelector('tr.filters');
+    if (!row) {
+      row = head.insertRow();
+      row.className = 'filters';
+      [...head.rows[0].cells].forEach(c => {
+        const th = document.createElement('th'), i = document.createElement('input');
+        i.type = 'text'; i.placeholder = 'Filter'; i.setAttribute('aria-label', 'Filter ' + c.textContent);
+        th.append(i); row.append(th);
+      });
+    }
+    const want = [...row.querySelectorAll('input')].map(i => i.value.trim().toLowerCase());
+    [...body.rows].forEach(r => r.style.display = want.every((w, k) => !w || (r.cells[k] && cellText(r.cells[k]).toLowerCase().includes(w))) ? '' : 'none');
+  }), 500);
   document.head.append(style);
   document.body.prepend(nav);
   tidy();

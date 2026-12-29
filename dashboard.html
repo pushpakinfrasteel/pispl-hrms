@@ -199,7 +199,7 @@ async function company() {
   ((await db.from('holidays').select('day')).data || []).forEach(h => HOL.add(h.day));
   if (!data.session) { location.replace('./'); return; }
   try {
-    const roles = check(await db.from('user_roles').select('role')).map(x => x.role);
+    const roles = check(await db.from('user_roles').select('role').eq('user_id', data.session.user.id)).map(x => x.role);
     const staff = roles.some(x => ['hr', 'md', 'admin'].includes(x));
     const emp = check(await db.from('employees').select('id,emp_code,full_name,date_of_joining').eq('user_id', data.session.user.id).limit(1))[0];
     $('attLink').hidden = !staff;

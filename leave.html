@@ -206,7 +206,7 @@ $('types').onchange = async e => {
 (async () => {
   const { data } = await db.auth.getSession();
   if (!data.session) { location.replace('./'); return; }
-  const r = await db.from('user_roles').select('role');
+  const r = await db.from('user_roles').select('role').eq('user_id', data.session.user.id);
   staff = (r.data || []).some(x => ['hr', 'md', 'admin'].includes(x.role));
   const emp = await db.from('employees').select('id').eq('user_id', data.session.user.id).limit(1);
   admin = (r.data || []).some(x => ['hr', 'admin'].includes(x.role));
