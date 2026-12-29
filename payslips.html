@@ -52,10 +52,13 @@ async function prepare() {
     all(() => db.from("leave_types").select("name,paid").order("name")),
     all(() => db.from("punches").select("emp_code,punched_at").gte("punched_at", from + "T00:00:00+05:30").lte("punched_at", to + "T23:59:59+05:30").order("punched_at").order("emp_code"))]);
   const special = (await db.from("special_hours").select("*")).data || [];
+  const hist = await all(() => db.from("salary_history").select("*").order("effective_from").order("emp_id"));
   const by = {}, holidays = new Set(hol.map(h => h.day)), today = new Date(Date.now() + 198e5).toISOString().slice(0, 10);
   punches.forEach(p => { const t = new Date(Date.parse(p.punched_at) + 198e5).toISOString(); (by[p.emp_code + t.slice(0, 10)] ||= []).push(+t.slice(11, 13) * 60 + +t.slice(14, 16)); });
   const rows = [];
-  for (const s of st) {
+  for (const now of st) {
+    // Use the salary that applied on the last day of this cycle
+    const h = hist.filter(x => x.emp_id === now.emp_id), s = h.filter(x => x.effective_from <= to).pop() || h[0] || now;
     const e = emps.find(x => x.id === s.emp_id), old = slips.find(x => x.emp_id === s.emp_id && x.cycle === m);
     if (!e || old?.status === "released") continue;
     let unpaid = 0, check = 0;
