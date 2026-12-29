@@ -22,7 +22,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const rs = n => "₹" + Math.round(n || 0).toLocaleString("en-IN");
 const EXTRA = ["incentive", "bonus", "reimb", "advance", "other"];
-let emps = [], slips = [], me = null;
+let emps = [], slips = [], me = null, editor = false;
 const say = t => $("msg").textContent = t;
 async function all(q) { const out = []; for (let f = 0; ; f += 1000) { const r = await q().range(f, f + 999); if (r.error) throw r.error; out.push(...r.data); if (r.data.length < 1000) return out; } }
 
@@ -90,7 +90,7 @@ function draw() {
   const m = $("month").value, days = cycleDays(m);
   $("info").textContent = `Cycle ${days[0]} to ${days[days.length - 1]} (${days.length} days)`;
   $("rows").innerHTML = current().map(x => {
-    const lock = x.status === "released" ? "disabled" : "";
+    const lock = x.status === "released" || !editor ? "disabled" : "";
     return `<tr data-id="${x.emp_id}"><td>${esc(x.e.full_name)}</td>${["unpaid", ...EXTRA].map(k => `<td><input type="number" min="0" step="0.5" data-k="${k}" value="${x.d[k]}" ${lock}></td>`).join("")}
       <td><b>${rs(x.net)}</b></td><td>${esc(x.d.check)}</td><td>${x.status} <button data-v="1">View</button></td></tr>`;
   }).join("");
@@ -143,7 +143,10 @@ run(async () => {
   const own = await db.from("employees").select("id").eq("user_id", data.session.user.id).limit(1);
   me = own.data?.[0]?.id;
   $("month").value = new Date().toISOString().slice(0, 7);
-  $("staff").hidden = !(r.data || []).some(x => ["admin", "accounts"].includes(x.role));
+  const has = (...a) => (r.data || []).some(x => a.includes(x.role));
+  editor = has("admin", "accounts");
+  $("staff").hidden = !has("admin", "accounts", "hr", "md");
+  $("prep").hidden = $("rel").hidden = !editor;
   await load();
 })();
 </script></body></html>

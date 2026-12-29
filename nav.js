@@ -78,6 +78,9 @@
   style.textContent += '#topnav{background:#ddebf7;border-right:1px solid #bdd7ee}#topnav b,#topnav a{color:#14213d}#topnav small{color:#3f6491}#topnav a:hover{background:#c6ddf1}#topnav a.on{background:#14508c;color:#fff}'
     + '#topnav img{width:100%!important;box-sizing:border-box;flex:none;padding:6px}@media (max-width:760px){#topnav img{width:140px!important}}';
   style.textContent += 'body.side main{padding-left:28px!important;padding-right:28px!important}@media (max-width:760px){body.side main{padding-left:14px!important;padding-right:14px!important}#signout-top{top:14px!important;right:12px!important}#topnav .burger{top:150px!important}}';
+  style.textContent += 'body,input,select,button,table,#topnav{font-family:Georgia,serif!important}'
+    + 'th,td{padding:4px 10px!important}td button{padding:1px 8px!important;font-size:12px!important;margin:0!important}'
+    + '#signout-top{background:#7b0f14!important;border-color:#7b0f14!important;color:#fff!important;font-family:Rockwell,Georgia,serif!important;font-weight:700!important}';
   document.head.append(style);
   document.body.prepend(nav);
   tidy();

@@ -28,14 +28,14 @@ th{color:var(--mut)}
   
   <h1>Daily attendance</h1>
   <div class="bar">
-    <input id="date" type="date" aria-label="Date">
+    <input id="date" type="date" aria-label="From date" title="From"> to <input id="to" type="date" aria-label="To date" title="To">
     <input id="search" type="search" placeholder="Search name, code or status" aria-label="Search">
     <button id="exp" type="button">Export CSV</button>
   </div>
   <p id="info" role="status">Loading…</p>
   <div class="wrap">
     <table>
-      <thead><tr><th>Code</th><th>Name</th><th>In</th><th>Out</th><th>Duration</th><th>Late by</th><th>Status</th></tr></thead>
+      <thead><tr><th>Date</th><th>Code</th><th>Name</th><th>In</th><th>Out</th><th>Duration</th><th>Late by</th><th>Status</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
   </div>
@@ -109,29 +109,29 @@ async function all(query) {      // Supabase returns at most 1000 rows per reque
 }
 
 async function load() {
-  const date = $('date').value;
-  if (!date) return;
-  const mine = ++run;
-  $('info').textContent = 'Loading…';
+  const from = $('date').value, to = $('to').value;
+  if (!from || !to) return;
+  const mine = ++run, days = [];
   list = []; $('rows').innerHTML = '';
+  for (let t = Date.parse(from); t <= Date.parse(to) && days.length < 32; t += 864e5) days.push(new Date(t).toISOString().slice(0, 10));
+  if (!days.length || days.length > 31) { $('info').textContent = 'Choose 1 to 31 days, with From before To.'; return; }
+  $('info').textContent = 'Loading…';
   try {
-    const start = Date.parse(date + 'T00:00:00+05:30');
     const punches = await all(() => db.from('punches').select('emp_code,punched_at')
-      .gte('punched_at', new Date(start).toISOString())
-      .lt('punched_at', new Date(start + 864e5).toISOString())
-      .order('punched_at').order('emp_code'));
-    const lv = (await db.from('leave_requests').select('emp_id,from_date,to_date,half').eq('status', 'approved').lte('from_date', date).gte('to_date', date)).data || [];
+      .gte('punched_at', from + 'T00:00:00+05:30').lte('punched_at', to + 'T23:59:59+05:30').order('punched_at').order('emp_code'));
+    const lv = (await db.from('leave_requests').select('emp_id,from_date,to_date,half').eq('status', 'approved').lte('from_date', to).gte('to_date', from)).data || [];
     const sp = (await db.from('special_hours').select('*')).data || [];
     if (mine !== run) return;
     const by = {};
-    punches.forEach(p => (by[p.emp_code] ||= []).push(Math.floor((Date.parse(p.punched_at) - start) / 60000)));
-    list = employees.filter(e => e.status === 'active' || by[e.emp_code])
-      .map(e => {
-        const r = adjust(judge(e, by[e.emp_code] || [], date), date, lv.filter(x => x.emp_id === e.id), sp.find(x => x.emp_id === e.id));
-        if (date === today() && r.in != null) r.dur = Math.max(0, (r.out != null && !r.status.startsWith('Working') ? r.out : (Date.now() - start) / 60000) - r.in);
-        return r;
-      })
-      .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+    punches.forEach(p => { const t = new Date(Date.parse(p.punched_at) + 198e5).toISOString();
+      (by[p.emp_code + '|' + t.slice(0, 10)] ||= []).push(+t.slice(11, 13) * 60 + +t.slice(14, 16)); });
+    for (const date of days) {
+      list.push(...employees.filter(e => e.status === 'active' || by[e.emp_code + '|' + date]).map(e => {
+        const r = adjust(judge(e, by[e.emp_code + '|' + date] || [], date), date, lv.filter(x => x.emp_id === e.id), sp.find(x => x.emp_id === e.id));
+        if (date === today() && r.in != null) r.dur = Math.max(0, (r.out != null && !r.status.startsWith('Working') ? r.out : (Date.now() - Date.parse(date + 'T00:00:00+05:30')) / 60000) - r.in);
+        return { ...r, date: date.split('-').reverse().join('-') };
+      }).sort((x, y) => x.code.localeCompare(y.code, undefined, { numeric: true })));
+    }
     draw();
   } catch (e) {
     $('info').textContent = 'Couldn’t load attendance: ' + e.message;
@@ -146,15 +146,15 @@ const shown = () => {
 function draw() {
   const f = shown();
   const present = list.filter(x => x.in != null).length;
-  $('info').textContent = present + ' punched in, ' + (list.length - present) + ' with no punch.';
-  $('rows').innerHTML = f.map(x => `<tr><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${clock(x.in)}</td><td>${clock(x.out)}</td>
+  $('info').textContent = present + ' with a punch, ' + (list.length - present) + ' without.';
+  $('rows').innerHTML = f.map(x => `<tr><td>${x.date}</td><td>${esc(x.code)}</td><td>${esc(x.name)}</td><td>${clock(x.in)}</td><td>${clock(x.out)}</td>
     <td>${hm(x.dur)}</td><td>${hm(x.late)}</td><td class="${x.tone || ''}">${esc(x.status)}</td></tr>`).join('');
 }
 
 $('exp').onclick = () => {
   const cell = v => { let t = String(v ?? ''); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
-  const lines = [['Code', 'Name', 'InTime', 'OutTime', 'Duration', 'Late By', 'Status']]
-    .concat(shown().map(x => [x.code, x.name, clock(x.in), clock(x.out), hm(x.dur), hm(x.late), x.status]));
+  const lines = [['Date', 'Code', 'Name', 'InTime', 'OutTime', 'Duration', 'Late By', 'Status']]
+    .concat(shown().map(x => [x.date, x.code, x.name, clock(x.in), clock(x.out), hm(x.dur), hm(x.late), x.status]));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\uFEFF' + lines.map(l => l.map(cell).join(',')).join('\r\n')], { type: 'text/csv' }));
   a.download = 'attendance_' + $('date').value + '.csv';
@@ -173,8 +173,8 @@ $('exp').onclick = () => {
   try {
     employees = await all(() => db.from('employees').select('id,emp_code,full_name,status').order('emp_code'));
   } catch (e) { $('info').textContent = 'Couldn’t load employees: ' + e.message; return; }
-  $('date').value = $('date').max = today();
-  $('date').onchange = load;
+  $('date').value = $('date').max = $('to').value = $('to').max = today();
+  $('date').onchange = $('to').onchange = load;
   $('search').oninput = draw;
   load();
 })();
