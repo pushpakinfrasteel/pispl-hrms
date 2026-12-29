@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PISPL HRMS - Missed Punch</title>
+<style>body{margin:0}main{margin:0 auto;padding:20px}input,button{padding:6px 9px}label{margin-right:12px}
+.wrap{overflow-x:auto;background:#fff;border:1px solid #dde3ec;border-radius:8px}table{border-collapse:collapse;width:100%}th,td{text-align:left;border-bottom:1px solid #dde3ec}</style></head>
+<body><main>
+<h2>Missed punch request</h2>
+<p>Forgot to punch? Enter only the time that is missing. It counts after approval.</p>
+<form id="f"><label>Date <input id="day" type="date" required></label><label>In time <input id="in" type="time"></label><label>Out time <input id="out" type="time"></label><label>Reason <input id="reason" required></label><button>Send request</button></form>
+<p id="msg" role="status"></p>
+<h2>Requests</h2>
+<div class="wrap"><table><thead><tr><th>Employee</th><th>Date</th><th>In</th><th>Out</th><th>Reason</th><th>Status</th><th>Decision</th></tr></thead><tbody id="rows"></tbody></table></div>
+</main>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient("https://gyeimlwyfcqtukkwbjtf.supabase.co", "sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let me = null, staff = false;
+async function load() {
+  const r = await db.from("punch_requests").select("*,employees(full_name,manager_id)").order("created_at", { ascending: false }).limit(200);
+  if (r.error) { $("msg").textContent = r.error.message; return; }
+  $("rows").innerHTML = r.data.map(x => {
+    const can = x.status === "pending" && x.emp_id !== me && (staff || x.employees?.manager_id === me);
+    return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${x.day.split("-").reverse().join("-")}</td><td>${(x.in_time || "").slice(0, 5)}</td><td>${(x.out_time || "").slice(0, 5)}</td><td>${esc(x.reason)}</td><td><b>${x.status}</b></td>
+      <td>${can ? '<input placeholder="Note"> <button data-s="approved">Approve</button> <button data-s="rejected">Reject</button>' : esc(x.note)}</td></tr>`;
+  }).join("") || '<tr><td colspan="7">No requests yet.</td></tr>';
+}
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  if (!$("in").value && !$("out").value) { $("msg").textContent = "Enter the In time, the Out time or both."; return; }
+  const r = await db.from("punch_requests").insert({ emp_id: me, day: $("day").value, in_time: $("in").value || null, out_time: $("out").value || null, reason: $("reason").value.trim() });
+  $("msg").textContent = r.error ? "Couldn’t send: " + r.error.message : "Sent for approval.";
+  if (!r.error) { $("f").reset(); load(); }
+};
+$("rows").onclick = async e => {
+  const b = e.target.closest("button[data-s]");
+  if (!b) return;
+  const tr = b.closest("tr");
+  const r = await db.from("punch_requests").update({ status: b.dataset.s, note: tr.querySelector("input").value.trim() || null }).eq("id", tr.dataset.id);
+  $("msg").textContent = r.error ? "Couldn’t save: " + r.error.message : "Saved.";
+  load();
+};
+(async () => {
+  const { data } = await db.auth.getSession();
+  if (!data.session) { location.replace("./"); return; }
+  const r = await db.from("user_roles").select("role").eq("user_id", data.session.user.id);
+  staff = (r.data || []).some(x => ["hr", "md", "admin"].includes(x.role));
+  const emp = await db.from("employees").select("id").eq("user_id", data.session.user.id).limit(1);
+  me = emp.data?.[0]?.id || null;
+  $("f").hidden = !me;
+  $("day").max = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+  load();
+})();
+</script></body></html>

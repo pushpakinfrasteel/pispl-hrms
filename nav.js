@@ -1,7 +1,7 @@
 // Shared button bar and full-width layout for every HRMS page
 (() => {
   const here = location.pathname.split('/').pop() || 'index.html';
-  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['salary.html', '💰 Salary'], ['payslips.html', '🧾 Payslips'], ['index.html', '👥 Employees'], ['former.html', '🚪 Former Employees'], ['logins.html', '🔑 Logins'], ['guide.html', '📘 Guide'], ['password.html', '🔒 Password']];
+  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['missed.html', '✍️ Missed Punch'], ['salary.html', '💰 Salary'], ['payslips.html', '🧾 Payslips'], ['index.html', '👥 Employees'], ['former.html', '🚪 Former Employees'], ['logins.html', '🔑 Logins'], ['guide.html', '📘 Guide'], ['password.html', '🔒 Password']];
   // A temporary password must be changed before using any page
   if (here !== 'password.html') setInterval(() => {
     try {

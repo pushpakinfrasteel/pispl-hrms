@@ -125,6 +125,8 @@ async function load() {
     const by = {};
     punches.forEach(p => { const t = new Date(Date.parse(p.punched_at) + 198e5).toISOString();
       (by[p.emp_code + '|' + t.slice(0, 10)] ||= []).push(+t.slice(11, 13) * 60 + +t.slice(14, 16)); });
+    const hmin = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+    ((await db.from('punch_requests').select('emp_id,day,in_time,out_time').eq('status', 'approved').gte('day', from).lte('day', to)).data || []).forEach(q => { const e = employees.find(x => x.id === q.emp_id); if (!e) return; const l = (by[e.emp_code + '|' + q.day] ||= []); [q.in_time, q.out_time].forEach(t => t && l.push(hmin(t))); l.sort((a, b) => a - b); });
     for (const date of days) {
       list.push(...employees.filter(e => e.status === 'active' || by[e.emp_code + '|' + date]).map(e => {
         const r = adjust(judge(e, by[e.emp_code + '|' + date] || [], date), date, lv.filter(x => x.emp_id === e.id), sp.find(x => x.emp_id === e.id));

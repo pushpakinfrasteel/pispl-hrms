@@ -163,6 +163,8 @@ async function mine(emp) {
   const sp = (await db.from('special_hours').select('*').eq('emp_id', emp.id)).data?.[0];
   const by = {};
   data.forEach(p => (by[day(p.punched_at)] ||= []).push(mins(p.punched_at)));
+  const hmin = t => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  ((await db.from('punch_requests').select('emp_id,day,in_time,out_time').eq('status', 'approved').eq('emp_id', emp.id).gte('day', from).lte('day', to)).data || []).forEach(q => { const l = (by[q.day] ||= []); [q.in_time, q.out_time].forEach(t => t && l.push(hmin(t))); l.sort((a, b) => a - b); });
   const days = [];
   for (let d = to < today ? to : today; d >= from; d = iso(Date.parse(d) - 864e5))
     if (!emp.date_of_joining || d >= emp.date_of_joining) days.push(adjust(judge(d, by[d] || []), d, lv, sp));
