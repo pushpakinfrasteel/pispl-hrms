@@ -1,7 +1,7 @@
 // Shared button bar and full-width layout for every HRMS page
 (() => {
   const here = location.pathname.split('/').pop() || 'index.html';
-  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['missed.html', '✍️ Attendance Requests'], ['salary.html', '💰 Salary'], ['payslips.html', '🧾 Payslips'], ['index.html', '👥 Employees'], ['former.html', '🚪 Former Employees'], ['requisition.html', '📝 Recruitment'], ['logins.html', '🔑 Logins'], ['guide.html', '📘 Guide'], ['password.html', '🔒 Password']];
+  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['missed.html', '✍️ Attendance Requests'], ['salary.html', '💰 Salary'], ['payslips.html', '🧾 Payslips'], ['index.html', '👥 Employees'], ['former.html', '🚪 Former Employees'], ['requisition.html', '📝 Recruitment'], ['logins.html', '🔑 Logins'], ['resign.html', '📤 Resignation'], ['guide.html', '📘 Guide'], ['password.html', '🔒 Password']];
   // A temporary password must be changed before using any page
   if (here !== 'password.html') setInterval(() => {
     try {
@@ -152,6 +152,7 @@
 
   // Short instructions for Admin and HR on each page
   const HELP = {
+    'resign.html': ['Enter working-from date, last working day and reason, then Submit.', 'You can Take back with a reason while it is submitted or on hold.', 'Manager, HR or MD: Accept, Hold or Reject.'],
     'dashboard.html': ['See your in and out times, hours and status. Change From and To for older days.', 'HR, MD and Admin: click a number under Company today to see those employees.'],
     'missed.html': ['Choose the type, date, times or expected arrival, reason and who it goes to (Manager or HR).', 'Click Send request. Check Status on this page.', 'Approver: open this page and click Approve or Reject. You cannot approve your own.'],
     'requisition.html': ['Managers: fill all sections and click Review and Submit. Replacement Details opens only for a replacement.', 'MD: open Details, then Approve, Hold or Reject. Hold and Reject need a reason.'],
@@ -188,6 +189,8 @@
         const has = (...a) => a.some(x => list.includes(x));
         const allow = { 'attendance.html': has('hr', 'md', 'admin'), 'index.html': has('hr', 'md', 'admin'), 'former.html': has('hr', 'md', 'admin'), 'logins.html': has('hr', 'admin') };
         help();
+        const c = await fetch(URL_ + '/rest/v1/rpc/can_recruit', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: '{}' });
+        link('requisition.html').style.display = has('hr', 'md') || (c.ok && await c.json()) ? '' : 'none';
         staffOnly.forEach(u => link(u).style.display = allow[u] ? '' : 'none');
         seen = s.user.id;
         if (here in allow && !allow[here] && !s.user.app_metadata?.must_change) location.replace('dashboard.html');

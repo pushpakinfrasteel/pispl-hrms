@@ -12,6 +12,7 @@ table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 10px
 <label>Basic % of CTC <input id="basic_pct" type="number" value="50" min="1" max="100"></label><label>HRA % of basic <input id="hra_pct" type="number" value="40" min="0" max="100"></label></p>
 <p><label><input id="pf" type="checkbox" checked> PF applies</label><label><input id="pf_full" type="checkbox"> PF on full basic (above ₹25,000)</label><label><input id="esi" type="checkbox" checked> ESI applies if eligible</label><label>Effective from <input id="eff" type="date" required></label><button>Save structure</button></p>
 </form>
+<p id="bulk" hidden>Bulk upload (emp_code,ctc,effective_from): <input id="file" type="file" accept=".csv"> <a href="data:text/csv,emp_code%2Cctc%2Ceffective_from%0A" download="salary_template.csv">Download blank template</a></p>
 <p id="msg" role="status"></p>
 <div class="cards" id="out"></div>
 <p id="hist"></p>
@@ -77,6 +78,28 @@ function fill() {
   show();
 }
 $("emp").onchange = fill;
+$("file").onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const lines = (await file.text()).replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim()).map(l => l.split(",").map(v => v.replace(/"/g, "").trim()));
+  e.target.value = "";
+  const head = (lines.shift() || []).map(h => h.toLowerCase()), c = head.indexOf("emp_code"), g = head.indexOf("ctc"), d = head.indexOf("effective_from");
+  if (c < 0 || g < 0 || d < 0) { $("msg").textContent = "The first row must be emp_code,ctc,effective_from"; return; }
+  const rows = [], bad = [];
+  lines.forEach(l => {
+    const p = emps.find(x => x.emp_code === l[c]), m = (l[d] || "").match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})$/);
+    const day = m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : l[d];
+    if (p && Number(l[g]) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      const old = saved.find(x => x.emp_id === p.id) || { basic_pct: 50, hra_pct: 40, pf: true, pf_full: false, esi: true };
+      rows.push({ emp_id: p.id, gross: Number(l[g]), basic_pct: old.basic_pct, hra_pct: old.hra_pct, pf: old.pf, pf_full: old.pf_full, esi: old.esi, effective_from: day });
+    } else bad.push(l[c]);
+  });
+  if (!rows.length) { $("msg").textContent = "No valid rows. Check the codes, amounts and dates."; return; }
+  if (!confirm(`Save ${rows.length} salaries? ${bad.length} rows will be skipped.`)) return;
+  const r = await db.from("salary_structures").upsert(rows);
+  $("msg").textContent = r.error ? "Couldn’t upload: " + r.error.message : "Saved " + rows.length + (bad.length ? ". Skipped: " + bad.join(", ") : ".");
+  load();
+};
 $("f").oninput = e => { if (e.target.id !== "emp") show(); };
 $("f").onsubmit = async e => {
   e.preventDefault();
@@ -102,7 +125,7 @@ let uid;
   await load();
   if (edit) {
     $("emp").innerHTML = '<option value="">Select</option>' + emps.filter(x => x.status === "active").map(x => `<option value="${x.id}">${x.full_name.replace(/</g, "&lt;")} (${x.emp_code.replace(/</g, "&lt;")})</option>`).join("");
-    $("f").hidden = false;
+    $("f").hidden = $("bulk").hidden = false;
   }
   $("listBox").hidden = !(edit || has("md"));
 })();
