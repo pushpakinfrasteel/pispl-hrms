@@ -1,10 +1,15 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PISPL HRMS - Resignation</title>
-<style>body{margin:0}main{margin:0 auto;padding:20px}input,button{padding:6px 9px}label{margin-right:12px}form[hidden]{display:none}
+<style>body{margin:0}main{margin:0 auto;padding:20px}input,button{padding:6px 9px}label{margin-right:12px}form{background:#fff;border:1px solid #dde3ec;border-radius:8px;max-width:760px;margin-bottom:14px}form[hidden]{display:none}.row{padding:8px 16px;border-bottom:1px solid #dde3ec}textarea{display:block;width:100%;box-sizing:border-box;border:0;padding:14px 16px;font:inherit;resize:vertical}td div{white-space:pre-wrap;max-width:420px}
 .wrap{overflow-x:auto;background:#fff;border:1px solid #dde3ec;border-radius:8px}table{border-collapse:collapse;width:100%}th,td{text-align:left;border-bottom:1px solid #dde3ec}</style></head>
 <body><main><h2>Resignation</h2>
-<form id="f" hidden><label>Working from <input id="from" type="date" required></label><label>Last working day <input id="last" type="date" required></label><label>Reason <input id="reason" required></label><button>Submit resignation</button></form>
+<form id="f" hidden>
+<div class="row"><b>To:</b> Reporting Manager and HR</div>
+<div class="row"><b>Subject:</b> Resignation</div>
+<div class="row"><label>Working from <input id="from" type="date" required></label><label>Last working day <input id="last" type="date" required></label></div>
+<textarea id="reason" rows="12" maxlength="5000" required></textarea>
+<div class="row"><button>Submit resignation</button></div></form>
 <p id="msg" role="status"></p>
 <div class="wrap"><table><thead><tr><th>Employee</th><th>From</th><th>Last day</th><th>Reason</th><th>Status</th><th>Remarks</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div></main>
 <script src="nav.js"></script>
@@ -22,7 +27,7 @@ async function load() {
     const open = ["submitted", "hold"].includes(x.status), own = x.emp_id === me;
     const act = !open ? "" : own ? '<input placeholder="Reason to take back"> <button data-s="withdrawn">Take back</button>'
       : '<input placeholder="Remarks"> <button data-s="accepted">Accept</button> <button data-s="hold">Hold</button> <button data-s="rejected">Reject</button>';
-    return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${dmy(x.from_date)}</td><td>${dmy(x.last_day)}</td><td>${esc(x.reason)}</td><td><b>${x.status}</b></td><td>${esc([x.note, x.withdraw_reason].filter(Boolean).join(" | "))}</td><td>${act}</td></tr>`;
+    return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${dmy(x.from_date)}</td><td>${dmy(x.last_day)}</td><td><details><summary>Read letter</summary><div>${esc(x.reason)}</div></details></td><td><b>${x.status}</b></td><td>${esc([x.note, x.withdraw_reason].filter(Boolean).join(" | "))}</td><td>${act}</td></tr>`;
   }).join("") || '<tr><td colspan="7">No resignations.</td></tr>';
 }
 $("f").onsubmit = async e => {
@@ -47,6 +52,8 @@ $("rows").onclick = async e => {
   if (!data.session) { location.replace("./"); return; }
   me = (await db.from("employees").select("id").eq("user_id", data.session.user.id).limit(1)).data?.[0]?.id || null;
   $("f").hidden = !me;
+  const name = (await db.from("employees").select("full_name").eq("id", me).limit(1)).data?.[0]?.full_name || "";
+  $("reason").defaultValue = `Dear Sir/Madam,\n\nPlease accept this as my resignation from my position at Pushpak Infra Steel Private Ltd.\n\nReason: \n\nI will hand over my work before my last working day.\n\nThank you for the opportunity.\n\nRegards,\n${name}`;
   load();
 })();
 </script></body></html>

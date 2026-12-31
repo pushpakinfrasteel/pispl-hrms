@@ -8,6 +8,7 @@ td input{width:78px}#slip{background:#fff;border:1px solid #999;border-radius:8p
 <body><main>
 <section id="staff" hidden><h2>Prepare payslips</h2>
 <label>Salary month <input id="month" type="month"></label> <button id="prep">Prepare / refresh drafts</button> <button id="rel">Release all drafts</button> <button id="csv">Export CSV</button>
+<p id="bulk">Import CSV into this month’s drafts: <input id="file" type="file" accept=".csv"> <a href="data:text/csv,emp_code%2Cunpaid%2Cincentive%2Cbonus%2Creimb%2Cadvance%2Cother%0A" download="payslip_template.csv">Download blank template</a></p>
 <p id="info"></p>
 <div class="wrap"><table><thead><tr><th>Name</th><th>Unpaid days</th><th>Incentive</th><th>Bonus</th><th>Reimburse</th><th>Advance</th><th>Other cut</th><th>In hand</th><th>Check</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div></section>
 <p id="msg" role="status"></p>
@@ -130,6 +131,36 @@ $("rows").onchange = run(async e => {
   if (r.error) throw r.error;
   await load();
 });
+$("file").onchange = run(async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const lines = (await file.text()).replace(/^\uFEFF/, "").split(/\r?\n/).filter(l => l.trim()).map(l => l.split(",").map(v => v.replace(/"/g, "").trim()));
+  e.target.value = "";
+  const head = (lines.shift() || []).map(h => h.toLowerCase()), c = head.indexOf("emp_code");
+  if (c < 0) { say("The first row must have the heading emp_code."); return; }
+  const rows = [], bad = [];
+  lines.forEach(l => {
+    const x = current().find(z => z.e.emp_code === l[c] && z.status === "draft");
+    if (!x) { bad.push(l[c]); return; }
+    const d = { ...x.d };
+    let valid = true;
+    ["unpaid", ...EXTRA].forEach(k => {
+      const v = l[head.indexOf(k)];
+      if (!v) return;
+      if (!(Number(v) >= 0)) valid = false;
+      else { d[k] = Number(v); if (k === "unpaid") { d.unpaid = Math.min(d.unpaid, d.days); d.manual = true; } }
+    });
+    if (!valid) { bad.push(l[c]); return; }
+    const n = money(d, x.cycle);
+    rows.push({ emp_id: x.emp_id, cycle: x.cycle, d: n, net: n.net });
+  });
+  if (!rows.length) { say("No matching drafts. Choose the month and click Prepare first."); return; }
+  if (!confirm(`Update ${rows.length} drafts? ${bad.length} rows will be skipped.`)) return;
+  const r = await db.from("payslips").upsert(rows);
+  if (r.error) throw r.error;
+  await load();
+  say("Updated " + rows.length + (bad.length ? ". Skipped: " + bad.join(", ") : "."));
+});
 $("rel").onclick = run(async () => {
   const n = current().filter(x => x.status === "draft").length;
   if (!n || !confirm(`Release ${n} payslips for ${$("month").value}? They cannot be changed afterwards.`)) return;
@@ -151,7 +182,7 @@ run(async () => {
   const has = (...a) => (r.data || []).some(x => a.includes(x.role));
   editor = has("admin", "accounts");
   $("staff").hidden = !has("admin", "accounts", "hr", "md");
-  $("prep").hidden = $("rel").hidden = !editor;
+  $("prep").hidden = $("rel").hidden = $("bulk").hidden = !editor;
   await load();
 })();
 </script></body></html>
