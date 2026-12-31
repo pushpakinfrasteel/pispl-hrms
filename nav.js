@@ -152,10 +152,14 @@
 
   // Short instructions for Admin and HR on each page
   const HELP = {
+    'dashboard.html': ['See your in and out times, hours and status. Change From and To for older days.', 'HR, MD and Admin: click a number under Company today to see those employees.'],
+    'missed.html': ['Choose the type, date, times or expected arrival, reason and who it goes to (Manager or HR).', 'Click Send request. Check Status on this page.', 'Approver: open this page and click Approve or Reject. You cannot approve your own.'],
+    'requisition.html': ['Managers: fill all sections and click Review and Submit. Replacement Details opens only for a replacement.', 'MD: open Details, then Approve, Hold or Reject. Hold and Reject need a reason.'],
+    'password.html': ['Type a new password twice (at least 10 characters) and click Save.'],
     'payslips.html': ['First, once: save each person’s monthly CTC on the Salary page, and add holidays on the Leave page.', '1. Choose the salary month. December means 21 November to 20 December.', '2. Click Prepare / refresh drafts. Employees cannot see drafts.', '3. Check Unpaid days and the Check column. Type any incentive, bonus, reimbursement or advance.', '4. Click View to check a slip.', '5. After salary is paid, click Release all drafts. Released slips cannot be changed.'],
     'index.html': ['Add: click Add employee. The code must be the machine User ID.', 'Edit: click a row, change the details, then Save employee. Set Reports to here.', 'Many at once: Export CSV, correct it in Excel, then Import CSV.', 'When someone leaves, use Former Employees.'],
     'attendance.html': ['Pick a date to see in and out times. Search by name, ID or status.', 'Export CSV downloads what is shown. Times come from the machine and cannot be edited.'],
-    'leave.html': ['Decide: choose the leave type, write a reason for Hold or Reject, then click the button.', 'Add holidays in Holiday list. Fill missing gender and joining date at the bottom.'],
+    'leave.html': ['Apply: choose From, To, Day and Type, write the reason and click Apply. Check Status below.', 'Decide: choose the leave type, write a reason for Hold or Reject, then click the button.', 'Add holidays in Holiday list. Fill missing gender and joining date at the bottom.'],
     'salary.html': ['Select the employee, enter monthly gross, check the figures, then Save structure.', 'To update, select the same employee, change and save again.'],
     'former.html': ['Select the employee, exit type and last working day, then Mark as exited. Their sign-in is blocked.', 'Edit corrects a record. Rejoined makes the person active again.', 'Never give a former employee’s ID to someone new.']
   };
@@ -183,7 +187,7 @@
         const list = (await r.json()).map(x => x.role);
         const has = (...a) => a.some(x => list.includes(x));
         const allow = { 'attendance.html': has('hr', 'md', 'admin'), 'index.html': has('hr', 'md', 'admin'), 'former.html': has('hr', 'md', 'admin'), 'logins.html': has('hr', 'admin') };
-        if (has('hr', 'admin', 'accounts')) help();
+        help();
         staffOnly.forEach(u => link(u).style.display = allow[u] ? '' : 'none');
         seen = s.user.id;
         if (here in allow && !allow[here] && !s.user.app_metadata?.must_change) location.replace('dashboard.html');

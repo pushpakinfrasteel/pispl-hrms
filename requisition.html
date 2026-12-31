@@ -44,6 +44,7 @@ $("f").onsubmit = async e => {
   const data = {}, rep = field("Replacement /").value === "Replacement";
   let i = 0;
   S.forEach((s, n) => s[1].forEach(([label]) => { const v = $("q" + i++).value.trim(); if (v && (n !== 1 || rep)) data[label] = v; }));
+  if (+data["Total monthly CTC (Rs, with onboarding, tools, overhead)"] < +data["Expected monthly CTC per candidate (Rs)"]) { $("msg").textContent = "Total monthly CTC cannot be less than the CTC per candidate."; return; }
   if (!confirm(`Submit requisition for ${data["Position Required"]} (${data.Department}) to MD and HR?`)) return;
   const r = await db.from("requisitions").insert({ requester: me, data });
   $("msg").textContent = r.error ? "Couldn’t submit: " + r.error.message : "Submitted to MD and HR.";

@@ -6,10 +6,10 @@
 <body><main>
 <h2>Attendance requests</h2>
 <p id="tip"></p>
-<form id="f"><label>Type <select id="kind"><option>Missed punch</option><option>Running late</option><option>Field / client visit</option><option>Punch machine not working</option></select></label><label>Date <input id="day" type="date" required></label><label id="etaBox">Expected arrival <input id="eta" type="time"></label><label id="inBox">In time <input id="in" type="time"></label><label id="outBox">Out time <input id="out" type="time"></label><label>Client / place <input id="place"></label><label>Reason <input id="reason" required></label><button>Send request</button></form>
+<form id="f"><label>Type <select id="kind"><option>Missed punch</option><option>Running late</option><option>Field / client visit</option><option>Punch machine not working</option><option>Other</option></select></label><label id="otherBox">Specify <input id="other"></label><label>Date <input id="day" type="date" required></label><label id="etaBox">Expected arrival <input id="eta" type="time"></label><label id="inBox">In time <input id="in" type="time"></label><label id="outBox">Out time <input id="out" type="time"></label><label>Client / place <input id="place"></label><label>Reason <input id="reason" required></label><label>Send to <select id="sendto" required><option value="">Select</option><option>Manager</option><option>HR</option></select></label><button>Send request</button></form>
 <p id="msg" role="status"></p>
 <h2>Requests</h2>
-<div class="wrap"><table><thead><tr><th>Employee</th><th>Type</th><th>Date</th><th>In / expected</th><th>Out</th><th>Place</th><th>Reason</th><th>Status</th><th>Decision</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="wrap"><table><thead><tr><th>Employee</th><th>Type</th><th>Date</th><th>In / expected</th><th>Out</th><th>Place</th><th>Reason</th><th>Sent to</th><th>Status</th><th>Decision</th></tr></thead><tbody id="rows"></tbody></table></div>
 </main>
 <script src="nav.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -17,26 +17,28 @@
 const db = supabase.createClient("https://gyeimlwyfcqtukkwbjtf.supabase.co", "sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL");
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let me = null, staff = false;
+let me = null, staff = false, admin = false;
 async function load() {
   const r = await db.from("punch_requests").select("*,employees(full_name,manager_id)").order("created_at", { ascending: false }).limit(200);
   if (r.error) { $("msg").textContent = r.error.message; return; }
   $("rows").innerHTML = r.data.map(x => {
-    const can = x.status === "pending" && x.emp_id !== me && (staff || x.employees?.manager_id === me);
-    return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${esc(x.kind)}</td><td>${x.day.split("-").reverse().join("-")}</td><td>${(x.in_time || x.eta || "").slice(0, 5)}</td><td>${(x.out_time || "").slice(0, 5)}</td><td>${esc(x.place)}</td><td>${esc(x.reason)}</td><td><b>${x.status}</b></td>
+    const can = x.status === "pending" && x.emp_id !== me && (admin || (x.send_to === "HR" ? staff : x.employees?.manager_id === me));
+    return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${esc(x.kind)}</td><td>${x.day.split("-").reverse().join("-")}</td><td>${(x.in_time || x.eta || "").slice(0, 5)}</td><td>${(x.out_time || "").slice(0, 5)}</td><td>${esc(x.place)}</td><td>${esc(x.reason)}</td><td>${esc(x.send_to)}</td><td><b>${x.status}</b></td>
       <td>${can ? '<input placeholder="Note"> <button data-s="approved">Approve</button> <button data-s="rejected">Reject</button>' : esc(x.note)}</td></tr>`;
-  }).join("") || '<tr><td colspan="9">No requests yet.</td></tr>';
+  }).join("") || '<tr><td colspan="10">No requests yet.</td></tr>';
 }
 $("f").onsubmit = async e => {
   e.preventDefault();
-  const late = $("kind").value === "Running late";
-  if (late ? !$("eta").value : !$("in").value && !$("out").value) { $("msg").textContent = late ? "Enter your expected arrival time." : "Enter the In time, the Out time or both."; return; }
-  const r = await db.from("punch_requests").insert({ emp_id: me, day: $("day").value, kind: $("kind").value, place: $("place").value.trim() || null, eta: late ? $("eta").value : null, in_time: late ? null : $("in").value || null, out_time: late ? null : $("out").value || null, reason: $("reason").value.trim() });
+  const kind = $("kind").value, late = kind === "Running late";
+  if (kind === "Other" && !$("other").value.trim()) { $("msg").textContent = "Specify the type."; return; }
+  if (late ? !$("eta").value : kind !== "Other" && !$("in").value && !$("out").value) { $("msg").textContent = late ? "Enter your expected arrival time." : "Enter the In time, the Out time or both."; return; }
+  const r = await db.from("punch_requests").insert({ emp_id: me, day: $("day").value, kind: kind === "Other" ? "Other: " + $("other").value.trim() : kind, send_to: $("sendto").value, place: $("place").value.trim() || null, eta: late ? $("eta").value : null, in_time: late ? null : $("in").value || null, out_time: late ? null : $("out").value || null, reason: $("reason").value.trim() });
   $("msg").textContent = r.error ? "Couldn’t send: " + r.error.message : "Sent for approval.";
   if (!r.error) { $("f").reset(); tip(); load(); }
 };
 function tip() {
   const late = $("kind").value === "Running late";
+  $("otherBox").hidden = $("kind").value !== "Other";
   $("etaBox").hidden = !late; $("inBox").hidden = $("outBox").hidden = late;
   $("tip").textContent = late ? "This informs your manager and HR. It does not add a punch; your 9 hours still count from arrival." : "Enter only the times the machine does not have. They count after approval.";
 }
@@ -55,6 +57,7 @@ $("rows").onclick = async e => {
   if (!data.session) { location.replace("./"); return; }
   const r = await db.from("user_roles").select("role").eq("user_id", data.session.user.id);
   staff = (r.data || []).some(x => ["hr", "md", "admin"].includes(x.role));
+  admin = (r.data || []).some(x => x.role === "admin");
   const emp = await db.from("employees").select("id").eq("user_id", data.session.user.id).limit(1);
   me = emp.data?.[0]?.id || null;
   $("f").hidden = !me;
