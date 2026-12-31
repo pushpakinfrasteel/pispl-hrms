@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PISPL HRMS - Recruitment</title>
 <style>body{margin:0}main{margin:0 auto;padding:20px}form{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 16px;background:#fff;border:1px solid #dde3ec;border-radius:8px;padding:16px;max-width:900px}
-label{display:grid;gap:3px}input,select,textarea,button{font:inherit;padding:6px 9px}.card{background:#fff;border:1px solid #dde3ec;border-radius:8px;padding:10px 14px;margin:8px 0;max-width:900px}</style></head>
+label{display:grid;gap:3px}input,select,textarea,button{font:inherit;padding:6px 9px}.card{background:#fff;border:1px solid #dde3ec;border-radius:8px;padding:10px 14px;margin:8px 0;max-width:900px}fieldset{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px 16px;border:0;border-top:2px solid #14508c;padding:8px 0;margin:0}fieldset[hidden]{display:none}legend{font-weight:700;color:#14508c}</style></head>
 <body><main>
 <h2>Manpower Requisition</h2>
 <form id="f" hidden></form>
@@ -15,12 +15,17 @@ label{display:grid;gap:3px}input,select,textarea,button{font:inherit;padding:6px
 const db = supabase.createClient("https://gyeimlwyfcqtukkwbjtf.supabase.co", "sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL");
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-// label, type or options, required
-const F = [["Department", [], 1], ["Position Required", "text", 1], ["Age Criteria (years)", "number", 1], ["Gender Required", ["Male","Female","Both","Other"], 1],
-  ["Required Qualification", "text", 1], ["Required Experience", "text", 1], ["Required Skills", "text", 1], ["Replacement / New Position", ["New Position","Replacement"], 1],
-  ["Employee Being Replaced", "text"], ["Their Designation", "text"], ["Reason for Replacement", "text"], ["Their Last Working Date", "date"],
-  ["Reason for Requirement", "area", 1], ["Top 3 Tasks", "area", 1], ["Job Location", "text", 1], ["Expected Monthly CTC (Rs)", "number", 1],
-  ["Preferred Joining Date", "date", 1], ["Priority", ["High","Medium","Low"], 1], ["Job Description", "area", 1], ["Remarks", "area"]];
+// section title, then: label, type or options, required
+const S = [["1. Basic Details", [["Department", [], 1], ["Requested By", "who", 1], ["Position Required", "text", 1], ["No. of Positions", "one", 1], ["Age Criteria (years)", "number", 1], ["Gender Required", ["Male","Female","Both","Other"], 1], ["Required Qualification", "text", 1], ["Replacement / New Position", ["New Position","Replacement"], 1]]],
+  ["2. Replacement Details", [["Employee Name Being Replaced", "text", 1], ["Employee’s Designation", "text", 1], ["Cost / impact of this gap continuing for 90 days", "area", 1], ["Reason for Replacement", "text", 1], ["Expected Last Working Date", "date", 1]]],
+  ["3. Role Definition", [["Top 3 Tasks this person will own", "area", 1], ["Job Location", "text", 1], ["Expected monthly CTC per candidate (Rs)", "number", 1], ["Total monthly CTC (Rs, with onboarding, tools, overhead)", "number", 1], ["Annualized CTC (Rs)", "number", 1], ["Preferred Joining Date", "date", 1], ["Priority", ["Urgent","Normal"], 1]]],
+  ["4. Expected Outcome and Accountability", [["30 Days Target", "area", 1], ["60 Days Target", "area", 1], ["90 Days Target", "area", 1], ["How will success be measured? (numbers)", "area", 1]]]];
+const F = S.flatMap(s => s[1]);
+const field = label => $("q" + F.findIndex(x => x[0].startsWith(label)));
+function adjust() {
+  const rep = field("Replacement /").value === "Replacement", box = $("s1");
+  box.hidden = !rep; box.disabled = !rep;
+}
 let md = false, me = "";
 async function load() {
   const r = await db.from("requisitions").select("*").order("id", { ascending: false });
@@ -29,13 +34,20 @@ async function load() {
     <details><summary>Details</summary>${Object.entries(x.data).map(([k, v]) => `<div><b>${esc(k)}:</b> ${esc(v)}</div>`).join("")}</details>
     ${md && ["pending","hold"].includes(x.status) ? '<input placeholder="Reason / remarks"> <button data-s="approved">Approve</button> <button data-s="hold">Hold</button> <button data-s="rejected">Reject</button>' : ""}</div>`).join("") || "<p>No requests yet.</p>";
 }
+$("f").oninput = e => {
+  if (e.target === field("Replacement /")) adjust();
+  if (e.target === field("Expected monthly")) field("Total monthly").value = e.target.value;
+  if (e.target === field("Expected monthly") || e.target === field("Total monthly")) field("Annualized").value = field("Total monthly").value * 12 || "";
+};
 $("f").onsubmit = async e => {
   e.preventDefault();
-  const data = {};
-  F.forEach(([label], i) => { const v = $("q" + i).value.trim(); if (v) data[label] = v; });
+  const data = {}, rep = field("Replacement /").value === "Replacement";
+  let i = 0;
+  S.forEach((s, n) => s[1].forEach(([label]) => { const v = $("q" + i++).value.trim(); if (v && (n !== 1 || rep)) data[label] = v; }));
+  if (!confirm(`Submit requisition for ${data["Position Required"]} (${data.Department}) to MD and HR?`)) return;
   const r = await db.from("requisitions").insert({ requester: me, data });
   $("msg").textContent = r.error ? "Couldn’t submit: " + r.error.message : "Submitted to MD and HR.";
-  if (!r.error) { $("f").reset(); load(); }
+  if (!r.error) { $("f").reset(); adjust(); load(); }
 };
 $("list").onclick = async e => {
   const b = e.target.closest("button[data-s]");
@@ -53,8 +65,12 @@ $("list").onclick = async e => {
   md = roles.some(x => x.role === "md");
   me = (await db.from("employees").select("full_name").eq("user_id", data.session.user.id).limit(1)).data?.[0]?.full_name || data.session.user.email;
   F[0][1] = ((await db.from("departments").select("name").order("name")).data || []).map(x => x.name);
-  $("f").innerHTML = F.map(([label, t, req], i) => `<label>${label}${req ? " *" : ""}` + (Array.isArray(t) ? `<select id="q${i}" ${req ? "required" : ""}><option value="">Select</option>${t.map(o => `<option>${esc(o)}</option>`).join("")}</select>`
-    : t === "area" ? `<textarea id="q${i}" rows="2" ${req ? "required" : ""}></textarea>` : `<input id="q${i}" type="${t}" ${req ? "required" : ""}>`) + "</label>").join("") + "<button>Submit requisition</button>";
+  let i = 0;
+  const input = ([label, t, req]) => { const id = "q" + i++, need = req ? "required" : "";
+    return `<label>${label} *` + (Array.isArray(t) ? `<select id="${id}" ${need}><option value="">Select</option>${t.map(o => `<option>${esc(o)}</option>`).join("")}</select>`
+      : t === "area" ? `<textarea id="${id}" rows="2" ${need}></textarea>` : t === "who" ? `<input id="${id}" value="${esc(me)}" readonly>` : t === "one" ? `<input id="${id}" value="1" readonly>` : `<input id="${id}" type="${t}" ${need}>`) + "</label>"; };
+  $("f").innerHTML = S.map((s, n) => `<fieldset id="s${n}"><legend>${s[0]}</legend>${s[1].map(input).join("")}</fieldset>`).join("") + "<button>Review and Submit</button>";
+  adjust();
   $("f").hidden = !(await db.rpc("can_recruit")).data;
   load();
 })();

@@ -1,15 +1,15 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PISPL HRMS - Missed Punch</title>
-<style>body{margin:0}main{margin:0 auto;padding:20px}input,button{padding:6px 9px}label{margin-right:12px}
+<title>PISPL HRMS - Attendance Requests</title>
+<style>body{margin:0}main{margin:0 auto;padding:20px}input,button{padding:6px 9px}label{margin-right:12px}label[hidden]{display:none}
 .wrap{overflow-x:auto;background:#fff;border:1px solid #dde3ec;border-radius:8px}table{border-collapse:collapse;width:100%}th,td{text-align:left;border-bottom:1px solid #dde3ec}</style></head>
 <body><main>
-<h2>Missed punch request</h2>
-<p>Forgot to punch? Enter only the time that is missing. It counts after approval.</p>
-<form id="f"><label>Date <input id="day" type="date" required></label><label>In time <input id="in" type="time"></label><label>Out time <input id="out" type="time"></label><label>Reason <input id="reason" required></label><button>Send request</button></form>
+<h2>Attendance requests</h2>
+<p id="tip"></p>
+<form id="f"><label>Type <select id="kind"><option>Missed punch</option><option>Running late</option><option>Field / client visit</option><option>Punch machine not working</option></select></label><label>Date <input id="day" type="date" required></label><label id="etaBox">Expected arrival <input id="eta" type="time"></label><label id="inBox">In time <input id="in" type="time"></label><label id="outBox">Out time <input id="out" type="time"></label><label>Client / place <input id="place"></label><label>Reason <input id="reason" required></label><button>Send request</button></form>
 <p id="msg" role="status"></p>
 <h2>Requests</h2>
-<div class="wrap"><table><thead><tr><th>Employee</th><th>Date</th><th>In</th><th>Out</th><th>Reason</th><th>Status</th><th>Decision</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="wrap"><table><thead><tr><th>Employee</th><th>Type</th><th>Date</th><th>In / expected</th><th>Out</th><th>Place</th><th>Reason</th><th>Status</th><th>Decision</th></tr></thead><tbody id="rows"></tbody></table></div>
 </main>
 <script src="nav.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -23,17 +23,25 @@ async function load() {
   if (r.error) { $("msg").textContent = r.error.message; return; }
   $("rows").innerHTML = r.data.map(x => {
     const can = x.status === "pending" && x.emp_id !== me && (staff || x.employees?.manager_id === me);
-    return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${x.day.split("-").reverse().join("-")}</td><td>${(x.in_time || "").slice(0, 5)}</td><td>${(x.out_time || "").slice(0, 5)}</td><td>${esc(x.reason)}</td><td><b>${x.status}</b></td>
+    return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${esc(x.kind)}</td><td>${x.day.split("-").reverse().join("-")}</td><td>${(x.in_time || x.eta || "").slice(0, 5)}</td><td>${(x.out_time || "").slice(0, 5)}</td><td>${esc(x.place)}</td><td>${esc(x.reason)}</td><td><b>${x.status}</b></td>
       <td>${can ? '<input placeholder="Note"> <button data-s="approved">Approve</button> <button data-s="rejected">Reject</button>' : esc(x.note)}</td></tr>`;
-  }).join("") || '<tr><td colspan="7">No requests yet.</td></tr>';
+  }).join("") || '<tr><td colspan="9">No requests yet.</td></tr>';
 }
 $("f").onsubmit = async e => {
   e.preventDefault();
-  if (!$("in").value && !$("out").value) { $("msg").textContent = "Enter the In time, the Out time or both."; return; }
-  const r = await db.from("punch_requests").insert({ emp_id: me, day: $("day").value, in_time: $("in").value || null, out_time: $("out").value || null, reason: $("reason").value.trim() });
+  const late = $("kind").value === "Running late";
+  if (late ? !$("eta").value : !$("in").value && !$("out").value) { $("msg").textContent = late ? "Enter your expected arrival time." : "Enter the In time, the Out time or both."; return; }
+  const r = await db.from("punch_requests").insert({ emp_id: me, day: $("day").value, kind: $("kind").value, place: $("place").value.trim() || null, eta: late ? $("eta").value : null, in_time: late ? null : $("in").value || null, out_time: late ? null : $("out").value || null, reason: $("reason").value.trim() });
   $("msg").textContent = r.error ? "Couldn’t send: " + r.error.message : "Sent for approval.";
-  if (!r.error) { $("f").reset(); load(); }
+  if (!r.error) { $("f").reset(); tip(); load(); }
 };
+function tip() {
+  const late = $("kind").value === "Running late";
+  $("etaBox").hidden = !late; $("inBox").hidden = $("outBox").hidden = late;
+  $("tip").textContent = late ? "This informs your manager and HR. It does not add a punch; your 9 hours still count from arrival." : "Enter only the times the machine does not have. They count after approval.";
+}
+$("kind").onchange = tip;
+tip();
 $("rows").onclick = async e => {
   const b = e.target.closest("button[data-s]");
   if (!b) return;
