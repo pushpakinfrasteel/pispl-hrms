@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PISPL HRMS - Resignation</title>
+<style>body{margin:0}main{margin:0 auto;padding:20px}input,button{padding:6px 9px}label{margin-right:12px}form[hidden]{display:none}
+.wrap{overflow-x:auto;background:#fff;border:1px solid #dde3ec;border-radius:8px}table{border-collapse:collapse;width:100%}th,td{text-align:left;border-bottom:1px solid #dde3ec}</style></head>
+<body><main><h2>Resignation</h2>
+<form id="f" hidden><label>Working from <input id="from" type="date" required></label><label>Last working day <input id="last" type="date" required></label><label>Reason <input id="reason" required></label><button>Submit resignation</button></form>
+<p id="msg" role="status"></p>
+<div class="wrap"><table><thead><tr><th>Employee</th><th>From</th><th>Last day</th><th>Reason</th><th>Status</th><th>Remarks</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div></main>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient("https://gyeimlwyfcqtukkwbjtf.supabase.co", "sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL");
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dmy = d => d.split("-").reverse().join("-");
+let me = null;
+async function load() {
+  const r = await db.from("resignations").select("*,employees(full_name)").order("id", { ascending: false });
+  if (r.error) { $("msg").textContent = r.error.message; return; }
+  $("rows").innerHTML = r.data.map(x => {
+    const open = ["submitted", "hold"].includes(x.status), own = x.emp_id === me;
+    const act = !open ? "" : own ? '<input placeholder="Reason to take back"> <button data-s="withdrawn">Take back</button>'
+      : '<input placeholder="Remarks"> <button data-s="accepted">Accept</button> <button data-s="hold">Hold</button> <button data-s="rejected">Reject</button>';
+    return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${dmy(x.from_date)}</td><td>${dmy(x.last_day)}</td><td>${esc(x.reason)}</td><td><b>${x.status}</b></td><td>${esc([x.note, x.withdraw_reason].filter(Boolean).join(" | "))}</td><td>${act}</td></tr>`;
+  }).join("") || '<tr><td colspan="7">No resignations.</td></tr>';
+}
+$("f").onsubmit = async e => {
+  e.preventDefault();
+  if (!confirm("Submit your resignation?")) return;
+  const r = await db.from("resignations").insert({ emp_id: me, from_date: $("from").value, last_day: $("last").value, reason: $("reason").value.trim() });
+  $("msg").textContent = r.error ? "Couldn’t submit: " + r.error.message : "Submitted.";
+  if (!r.error) { $("f").reset(); load(); }
+};
+$("rows").onclick = async e => {
+  const b = e.target.closest("button[data-s]");
+  if (!b) return;
+  const tr = b.closest("tr"), text = tr.querySelector("input").value.trim(), s = b.dataset.s;
+  if (s !== "accepted" && !text) { $("msg").textContent = "Write the reason first."; return; }
+  if (!confirm("Mark as " + s + "?")) return;
+  const r = await db.from("resignations").update(s === "withdrawn" ? { status: s, withdraw_reason: text } : { status: s, note: text || null }).eq("id", tr.dataset.id);
+  $("msg").textContent = r.error ? "Couldn’t save: " + r.error.message : "Saved.";
+  load();
+};
+(async () => {
+  const { data } = await db.auth.getSession();
+  if (!data.session) { location.replace("./"); return; }
+  me = (await db.from("employees").select("id").eq("user_id", data.session.user.id).limit(1)).data?.[0]?.id || null;
+  $("f").hidden = !me;
+  load();
+})();
+</script></body></html>
