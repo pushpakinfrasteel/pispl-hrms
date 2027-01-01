@@ -1,7 +1,7 @@
 // Shared button bar and full-width layout for every HRMS page
 (() => {
   const here = location.pathname.split('/').pop() || 'index.html';
-  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['missed.html', '✍️ Attendance Requests'], ['salary.html', '💰 Salary'], ['payslips.html', '🧾 Payslips'], ['index.html', '👥 Employees'], ['former.html', '🚪 Former Employees'], ['requisition.html', '📝 Recruitment'], ['logins.html', '🔑 Logins'], ['resign.html', '📤 Resignation'], ['guide.html', '📘 Guide'], ['password.html', '🔒 Password']];
+  const pages = [['dashboard.html', '🏠 Home'], ['attendance.html', '🕘 Attendance'], ['leave.html', '🌴 Leave'], ['missed.html', '✍️ Attendance Requests'], ['salary.html', '💰 Salary'], ['payslips.html', '🧾 Payslips'], ['index.html', '👥 Employees'], ['former.html', '🚪 Former Employees'], ['requisition.html', '📝 Recruitment'], ['logins.html', '🔑 Logins'], ['resign.html', '📤 Resignation'], ['guide.html', '📘 Guide'], ['cleanup.html', '🗑 Delete Records'], ['password.html', '🔒 Password']];
   // A temporary password must be changed before using any page
   if (here !== 'password.html') setInterval(() => {
     try {
@@ -109,7 +109,7 @@
 
   // Show only the buttons this person's role allows. The database rules still protect the data.
   const link = u => nav.querySelector(`a[href="${u}"]`);
-  const staffOnly = ['attendance.html', 'index.html', 'former.html', 'logins.html'];
+  const staffOnly = ['attendance.html', 'index.html', 'former.html', 'logins.html', 'cleanup.html'];
   staffOnly.forEach(u => link(u).style.display = 'none');
   const URL_ = 'https://gyeimlwyfcqtukkwbjtf.supabase.co', KEY = 'sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL';
   const TOKEN = 'sb-gyeimlwyfcqtukkwbjtf-auth-token';
@@ -187,7 +187,7 @@
       if (r.ok) {
         const list = (await r.json()).map(x => x.role);
         const has = (...a) => a.some(x => list.includes(x));
-        const allow = { 'attendance.html': has('hr', 'md', 'admin'), 'index.html': has('hr', 'md', 'admin'), 'former.html': has('hr', 'md', 'admin'), 'logins.html': has('hr', 'admin') };
+        const allow = { 'attendance.html': has('hr', 'md', 'admin'), 'index.html': has('hr', 'md', 'admin'), 'former.html': has('hr', 'md', 'admin'), 'logins.html': has('hr', 'admin'), 'cleanup.html': has('admin') };
         help();
         const c = await fetch(URL_ + '/rest/v1/rpc/can_recruit', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' }, body: '{}' });
         link('requisition.html').style.display = has('hr', 'md') || (c.ok && await c.json()) ? '' : 'none';

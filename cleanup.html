@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PISPL HRMS - Delete Records</title>
+<style>body{margin:0}main{margin:0 auto;padding:20px}select,button{padding:6px 9px}.wrap{overflow-x:auto;background:#fff;border:1px solid #dde3ec;border-radius:8px;margin-top:10px}table{border-collapse:collapse;width:100%}th,td{text-align:left;border-bottom:1px solid #dde3ec}</style></head>
+<body><main><h2>Delete test records (Admin)</h2>
+<p>Deleted records cannot be restored from this page. Tick only test entries.</p>
+<select id="type"></select> <button id="del">Delete selected</button>
+<p id="msg" role="status"></p>
+<div class="wrap"><table><thead><tr><th>Select</th><th>Employee</th><th>Details</th></tr></thead><tbody id="rows"></tbody></table></div></main>
+<script src="nav.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const db = supabase.createClient("https://gyeimlwyfcqtukkwbjtf.supabase.co", "sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL");
+const $ = id => document.getElementById(id);
+// name: table, key columns, what to show
+const T = { "Leave requests": ["leave_requests", ["id"], r => `${r.from_date} to ${r.to_date}, ${r.reason}, ${r.status}`],
+  "Attendance requests": ["punch_requests", ["id"], r => `${r.day}, ${r.kind}, ${r.reason}, ${r.status}`],
+  "Requisitions": ["requisitions", ["id"], r => `${r.requester}: ${r.data["Position Required"]}, ${r.status}`],
+  "Resignations": ["resignations", ["id"], r => `${r.last_day}, ${r.status}`],
+  "Announcements": ["announcements", ["id"], r => r.title],
+  "Payslips": ["payslips", ["emp_id", "cycle"], r => `${r.cycle}, ${r.status}, ₹${r.net}`],
+  "Salaries": ["salary_structures", ["emp_id"], r => `₹${r.gross} from ${r.effective_from}`],
+  "Salary history": ["salary_history", ["emp_id", "effective_from"], r => `₹${r.gross} from ${r.effective_from}`] };
+let rows = [], names = {};
+async function load() {
+  const [table, , text] = T[$("type").value];
+  const r = await db.from(table).select("*").limit(1000);
+  if (r.error) { $("msg").textContent = r.error.message; return; }
+  rows = r.data;
+  $("rows").textContent = "";
+  rows.forEach((x, i) => { const tr = $("rows").insertRow(), c = document.createElement("input"); c.type = "checkbox"; c.value = i;
+    tr.insertCell().append(c); tr.insertCell().textContent = names[x.emp_id] || ""; tr.insertCell().textContent = text(x); });
+  $("msg").textContent = rows.length + " records.";
+}
+$("del").onclick = async () => {
+  const [table, keys] = T[$("type").value], pick = [...$("rows").querySelectorAll("input:checked")].map(c => rows[c.value]);
+  if (!pick.length || !confirm(`Permanently delete ${pick.length} record(s) from ${$("type").value}?`)) return;
+  let done = 0;
+  for (const x of pick) {
+    const r = await db.from(table).delete().match(Object.fromEntries(keys.map(k => [k, x[k]]))).select();
+    if (r.error) { $("msg").textContent = r.error.message; return; }
+    done += r.data.length;
+  }
+  await load();
+  $("msg").textContent = done + " deleted.";
+};
+(async () => {
+  const { data } = await db.auth.getSession();
+  if (!data.session) { location.replace("./"); return; }
+  ((await db.from("employees").select("id,full_name")).data || []).forEach(e => names[e.id] = e.full_name);
+  Object.keys(T).forEach(k => $("type").add(new Option(k)));
+  $("type").onchange = load;
+  load();
+})();
+</script></body></html>
