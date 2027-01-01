@@ -144,7 +144,8 @@ function adjust(r, date, leaves, sp) {
   const l = leaves.find(x => x.from_date <= date && x.to_date >= date);
   if (l && !off) return { ...r, late: null, status: l.half ? 'Half day leave' : 'On leave', tone: '' };
   if (sp && date <= sp.till && date < today && r.in != null && !off) {
-    const full = r.out != null && r.out - r.in >= sp.min_hours * 60;
+    if (r.out == null) return { ...r, status: 'Missing punch', tone: 'warn' };
+    const full = r.out - r.in >= sp.min_hours * 60;
     return { ...r, status: full ? 'Full day' : 'Absent', tone: full ? 'good' : 'bad' };
   }
   if (sp && date <= sp.till && r.in != null && !off) {

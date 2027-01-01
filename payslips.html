@@ -74,7 +74,7 @@ async function prepare() {
       const t = by[e.emp_code + day] || [], size = leave?.half ? .5 : 1;
       let miss = 0;
       if (!t.length) miss = 1;
-      else if (sp && day <= sp.till) miss = t[t.length - 1] - t[0] >= sp.min_hours * 60 ? 0 : 1;
+      else if (sp && day <= sp.till && t[t.length - 1] - t[0] >= 60) miss = t[t.length - 1] - t[0] >= sp.min_hours * 60 ? 0 : 1;
       else if (t[t.length - 1] - t[0] < 60) check++;
       else if (t[t.length - 1] - Math.max(t[0], 570) < 540) miss = .5;
       if (leave) miss = paid ? Math.max(0, miss - size) : Math.max(miss, size);
