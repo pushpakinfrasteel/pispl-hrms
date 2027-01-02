@@ -6,7 +6,7 @@
 <body><main>
 <h2>Attendance requests</h2>
 <p id="tip"></p>
-<form id="f"><label>Type <select id="kind"><option>Missed punch</option><option>Running late</option><option>Field / client visit</option><option>Punch machine not working</option><option>Other</option></select></label><label id="otherBox">Specify <input id="other"></label><label>Date <input id="day" type="date" required></label><label id="etaBox">Expected arrival <input id="eta" type="time"></label><label id="inBox">In time <input id="in" type="time"></label><label id="outBox">Out time <input id="out" type="time"></label><label>Client / place <input id="place"></label><label>Reason <input id="reason" required></label><label>Send to <select id="sendto" required><option value="">Select</option><option>Manager</option><option>HR</option></select></label><button>Send request</button></form>
+<form id="f"><label>Type <select id="kind"><option>Missed punch</option><option>Running late</option><option>Field / client visit</option><option>Punch machine not working</option><option>Other</option></select></label><label id="otherBox">Specify <input id="other"></label><label>Date <input id="day" type="date" required></label><label id="etaBox">Expected arrival <input id="eta" type="time"></label><label id="inBox">In time <input id="in" type="time"></label><label id="outBox">Out time <input id="out" type="time"></label><label>Client / place <input id="place"></label><label id="photoBox">Selfie at the client <input id="photo" type="file" accept="image/*" capture="user"></label><label>Reason <input id="reason" required></label><label>Send to <select id="sendto" required><option value="">Select</option><option>Manager</option><option>HR</option></select></label><button>Send request</button></form>
 <p id="msg" role="status"></p>
 <h2>Requests</h2>
 <div class="wrap"><table><thead><tr><th>Employee</th><th>Type</th><th>Date</th><th>In / expected</th><th>Out</th><th>Place</th><th>Reason</th><th>Sent to</th><th>Status</th><th>Decision</th></tr></thead><tbody id="rows"></tbody></table></div>
@@ -17,13 +17,13 @@
 const db = supabase.createClient("https://gyeimlwyfcqtukkwbjtf.supabase.co", "sb_publishable_PbDithTya9QsSs3Ze4By9g_3htpeTvL");
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let me = null, staff = false, admin = false;
+let me = null, uid = null, staff = false, admin = false;
 async function load() {
   const r = await db.from("punch_requests").select("*,employees(full_name,manager_id)").order("created_at", { ascending: false }).limit(200);
   if (r.error) { $("msg").textContent = r.error.message; return; }
   $("rows").innerHTML = r.data.map(x => {
     const can = x.status === "pending" && x.emp_id !== me && (admin || (x.send_to === "HR" ? staff : x.employees?.manager_id === me));
-    return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${esc(x.kind)}</td><td>${x.day.split("-").reverse().join("-")}</td><td>${(x.in_time || x.eta || "").slice(0, 5)}</td><td>${(x.out_time || "").slice(0, 5)}</td><td>${esc(x.place)}</td><td>${esc(x.reason)}</td><td>${esc(x.send_to)}</td><td><b>${x.status}</b></td>
+    return `<tr data-id="${x.id}"><td>${esc(x.employees?.full_name)}</td><td>${esc(x.kind)}</td><td>${x.day.split("-").reverse().join("-")}</td><td>${(x.in_time || x.eta || "").slice(0, 5)}</td><td>${(x.out_time || "").slice(0, 5)}</td><td>${esc(x.place)}</td><td>${esc(x.reason)}${x.photo ? ` <button data-photo="${esc(x.photo)}">View selfie</button><br><small>Sent ${new Date(x.created_at).toLocaleString("en-IN")}</small>` : ""}</td><td>${esc(x.send_to)}</td><td><b>${x.status}</b></td>
       <td>${can ? '<input placeholder="Note"> <button data-s="approved">Approve</button> <button data-s="rejected">Reject</button>' : esc(x.note)}</td></tr>`;
   }).join("") || '<tr><td colspan="10">No requests yet.</td></tr>';
 }
@@ -32,12 +32,36 @@ $("f").onsubmit = async e => {
   const kind = $("kind").value, late = kind === "Running late";
   if (kind === "Other" && !$("other").value.trim()) { $("msg").textContent = "Specify the type."; return; }
   if (late ? !$("eta").value : kind !== "Other" && !$("in").value && !$("out").value) { $("msg").textContent = late ? "Enter your expected arrival time." : "Enter the In time, the Out time or both."; return; }
-  const r = await db.from("punch_requests").insert({ emp_id: me, day: $("day").value, kind: kind === "Other" ? "Other: " + $("other").value.trim() : kind, send_to: $("sendto").value, place: $("place").value.trim() || null, eta: late ? $("eta").value : null, in_time: late ? null : $("in").value || null, out_time: late ? null : $("out").value || null, reason: $("reason").value.trim() });
+  let photo = null;
+  if (kind === "Field / client visit") {
+    const file = $("photo").files[0];
+    if (!file) { $("msg").textContent = "Take a selfie first."; return; }
+    $("msg").textContent = "Uploading photo…";
+    try {
+      const blob = await shrink(file);
+      photo = `${uid}/${Date.now()}.jpg`;
+      const up = await db.storage.from("visit-photos").upload(photo, blob, { contentType: "image/jpeg" });
+      if (up.error) throw up.error;
+    } catch (err) { $("msg").textContent = "Photo could not be uploaded: " + (err.message || "use a normal camera photo."); return; }
+  }
+  const r = await db.from("punch_requests").insert({ photo, emp_id: me, day: $("day").value, kind: kind === "Other" ? "Other: " + $("other").value.trim() : kind, send_to: $("sendto").value, place: $("place").value.trim() || null, eta: late ? $("eta").value : null, in_time: late ? null : $("in").value || null, out_time: late ? null : $("out").value || null, reason: $("reason").value.trim() });
   $("msg").textContent = r.error ? "Couldn’t send: " + r.error.message : "Sent for approval.";
   if (!r.error) { $("f").reset(); tip(); load(); }
 };
+const shrink = file => new Promise((ok, no) => {
+  const i = new Image();
+  i.onerror = no;
+  i.onload = () => {
+    const k = Math.min(1, 800 / Math.max(i.width, i.height)), c = document.createElement("canvas");
+    c.width = i.width * k; c.height = i.height * k;
+    c.getContext("2d").drawImage(i, 0, 0, c.width, c.height);
+    c.toBlob(b => b ? ok(b) : no(), "image/jpeg", .65);
+  };
+  i.src = URL.createObjectURL(file);
+});
 function tip() {
   const late = $("kind").value === "Running late";
+  $("photoBox").hidden = $("kind").value !== "Field / client visit";
   $("otherBox").hidden = $("kind").value !== "Other";
   $("etaBox").hidden = !late; $("inBox").hidden = $("outBox").hidden = late;
   $("tip").textContent = late ? "This informs your manager and HR. It does not add a punch; your 9 hours still count from arrival." : "Enter only the times the machine does not have. They count after approval.";
@@ -45,6 +69,14 @@ function tip() {
 $("kind").onchange = tip;
 tip();
 $("rows").onclick = async e => {
+  const p = e.target.closest("button[data-photo]");
+  if (p) {
+    const r = await db.storage.from("visit-photos").createSignedUrl(p.dataset.photo, 300);
+    if (r.error) { $("msg").textContent = "Couldn’t open the photo: " + r.error.message; return; }
+    const img = new Image(); img.src = r.data.signedUrl; img.alt = "Visit selfie"; img.style.cssText = "display:block;max-width:240px;border-radius:8px;margin-top:6px";
+    p.replaceWith(img);
+    return;
+  }
   const b = e.target.closest("button[data-s]");
   if (!b) return;
   const tr = b.closest("tr");
@@ -55,6 +87,7 @@ $("rows").onclick = async e => {
 (async () => {
   const { data } = await db.auth.getSession();
   if (!data.session) { location.replace("./"); return; }
+  uid = data.session.user.id;
   const r = await db.from("user_roles").select("role").eq("user_id", data.session.user.id);
   staff = (r.data || []).some(x => ["hr", "md", "admin"].includes(x.role));
   admin = (r.data || []).some(x => x.role === "admin");
